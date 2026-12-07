@@ -139,32 +139,40 @@ export function SubscriberDetail({
                 <span className="text-xs font-medium text-primary">{formatMoney(s.credit, currency)} in hand</span>
               </div>
               <ul className="space-y-2.5">
-                {creditEntries.slice(0, 8).map((e) => (
-                  <li key={e.id} className="flex items-start gap-2.5 text-xs">
-                    <span
-                      className={
-                        e.kind === "in"
-                          ? "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary"
-                          : "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-muted"
-                      }
-                    >
-                      {e.kind === "in" ? <ArrowDownLeft className="h-3.5 w-3.5" /> : <ArrowUpRight className="h-3.5 w-3.5" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium text-fg">
-                        {e.kind === "in" ? "Advance received" : `Applied to ${e.invoiceNumber || "invoice"}`}
+                {creditEntries.slice(0, 8).map((e) => {
+                  const inflow = e.kind !== "applied";
+                  return (
+                    <li key={e.id} className="flex items-start gap-2.5 text-xs">
+                      <span
+                        className={
+                          inflow
+                            ? "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary"
+                            : "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-muted"
+                        }
+                      >
+                        {inflow ? <ArrowDownLeft className="h-3.5 w-3.5" /> : <ArrowUpRight className="h-3.5 w-3.5" />}
                       </span>
-                      <span className="block text-muted">
-                        {formatDate(e.date)}
-                        {e.kind === "in" && ` · ${PAYMENT_METHOD_LABELS[e.method] ?? e.method}`}
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium text-fg">
+                          {e.kind === "in"
+                            ? "Advance received"
+                            : e.kind === "returned"
+                              ? `Returned from ${e.invoiceNumber || "invoice"}`
+                              : `Applied to ${e.invoiceNumber || "invoice"}`}
+                        </span>
+                        <span className="block text-muted">
+                          {formatDate(e.date)}
+                          {e.kind === "in" && ` · ${PAYMENT_METHOD_LABELS[e.method] ?? e.method}`}
+                          {e.kind === "returned" && " · Payment deleted"}
+                        </span>
                       </span>
-                    </span>
-                    <span className={e.kind === "in" ? "tabular-nums text-primary" : "tabular-nums text-muted"}>
-                      {e.kind === "in" ? "+" : "−"}
-                      {formatMoney(e.amount, currency)}
-                    </span>
-                  </li>
-                ))}
+                      <span className={inflow ? "tabular-nums text-primary" : "tabular-nums text-muted"}>
+                        {inflow ? "+" : "−"}
+                        {formatMoney(e.amount, currency)}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}

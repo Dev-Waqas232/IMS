@@ -33,8 +33,15 @@ export function InvoiceDetailModal({
     if (!invoice) return;
     setRemoving(paymentId);
     try {
-      await api.delete(`/invoices/${invoice.id}/payments/${paymentId}`);
-      toast.success("Payment removed");
+      const { data } = await api.delete<{ returnedToCredit?: number }>(
+        `/invoices/${invoice.id}/payments/${paymentId}`,
+      );
+      const returned = data?.returnedToCredit ?? 0;
+      toast.success(
+        returned > 0
+          ? `Payment removed · ${formatMoney(returned, currency)} returned to credit`
+          : "Payment removed",
+      );
       onClose();
       router.refresh();
     } catch (e) {

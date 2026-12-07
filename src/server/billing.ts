@@ -148,6 +148,43 @@ export async function addCredit(subscriberId: string | Types.ObjectId, meta: Cre
   return { ...result, credit: after?.credit ?? 0 };
 }
 
+/**
+ * Puts an application of credit back in the subscriber's hands. Used when a
+ * credit-funded invoice payment is deleted: the invoice balance reopens, so the
+ * money has to return to the credit pot instead of vanishing. It is deliberately
+ * NOT re-applied here — that would immediately settle the invoice again.
+ */
+export async function returnCredit(
+  subscriberId: string | Types.ObjectId,
+  meta: {
+    amount: number;
+    date?: Date;
+    invoice?: Types.ObjectId | null;
+    invoiceNumber?: string;
+    note?: string;
+    adminId?: string | null;
+  },
+) {
+  if (meta.amount <= 0) return null;
+  await connectDB();
+  const sub = await Subscriber.findById(subscriberId);
+  if (!sub) return null;
+  sub.credit = (sub.credit ?? 0) + meta.amount;
+  sub.creditEntries.push({
+    amount: meta.amount,
+    kind: "returned",
+    date: meta.date ?? todayUTC(),
+    method: "credit",
+    reference: "",
+    note: meta.note ?? "",
+    invoice: meta.invoice ?? null,
+    invoiceNumber: meta.invoiceNumber ?? "",
+    recordedBy: meta.adminId ?? null,
+  });
+  await sub.save();
+  return { credit: sub.credit };
+}
+
 /** Bills every active subscriber whose cycle has started. Used by the daily cron. */
 export async function runBilling(today = todayUTC()) {
   await connectDB();

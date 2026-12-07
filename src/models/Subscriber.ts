@@ -3,11 +3,15 @@ import { Schema, model, models, type InferSchemaType, type Model } from "mongoos
 export const SUBSCRIBER_STATUSES = ["active", "suspended", "inactive"] as const;
 export type SubscriberStatus = (typeof SUBSCRIBER_STATUSES)[number];
 
-/** One movement of a subscriber's credit: "in" = money taken in advance, "applied" = spent on an invoice. */
+/**
+ * One movement of a subscriber's credit: "in" = money taken in advance,
+ * "applied" = spent on an invoice, "returned" = an application reversed
+ * because the credit-funded payment was deleted.
+ */
 const CreditEntrySchema = new Schema(
   {
     amount: { type: Number, required: true, min: 0 },
-    kind: { type: String, enum: ["in", "applied"], required: true },
+    kind: { type: String, enum: ["in", "applied", "returned"], required: true },
     date: { type: Date, required: true },
     method: { type: String, default: "cash" },
     reference: { type: String, default: "" },

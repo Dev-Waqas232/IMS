@@ -47,7 +47,9 @@ Axios · Mongoose · lucide-react · jose · bcryptjs · next-themes · zod.
   ledger row, and `applyCreditToOpenInvoices()` (`src/server/billing.ts`) spends it on open
   invoices oldest-first, then on each new invoice as `billSubscriber()` creates it. Credit-funded
   payments are recorded on the invoice with method `credit`. `POST /api/subscribers/:id/credit`
-  takes an advance when nothing is open. Never create an invoice ahead of its billing cycle.
+  takes an advance when nothing is open. Deleting a `credit` payment calls `returnCredit()`, which
+  puts the money back on `Subscriber.credit` with a `returned` ledger row and does **not** re-apply
+  it. Never create an invoice ahead of its billing cycle.
 - Invoice display status (paid / pending / due soon / overdue / void) is derived by
   `getInvoiceDisplayStatus()` in `src/lib/billing.ts` — never store it.
 - **No grace period**: `dueDate` always equals `issueDate` (the subscriber's billing day). There is

@@ -51,7 +51,7 @@ export type SubscriberDTO = {
 export type CreditEntryDTO = {
   id: string;
   amount: number;
-  kind: "in" | "applied";
+  kind: "in" | "applied" | "returned";
   date: string;
   method: string;
   reference: string;

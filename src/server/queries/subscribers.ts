@@ -10,7 +10,7 @@ const PAGE_SIZE = 12;
 
 type LeanSub = SubscriberDoc & { _id: Types.ObjectId; createdAt?: Date };
 
-function toDTO(s: LeanSub, balance = 0): SubscriberDTO {
+function toDTO(s: LeanSub, balance = 0, openInvoice: InvoiceDTO | null = null): SubscriberDTO {
   const plan = s.plan as unknown as { _id: unknown; name: string; price: number } | null;
   return {
     id: String(s._id),
@@ -30,6 +30,7 @@ function toDTO(s: LeanSub, balance = 0): SubscriberDTO {
     nextBillingDate: iso(s.nextBillingDate),
     notes: s.notes ?? "",
     balance,
+    openInvoice,
     createdAt: iso(s.createdAt),
   };
 }
@@ -41,6 +42,20 @@ async function balancesFor(ids: Types.ObjectId[]) {
     { $group: { _id: "$subscriber", balance: { $sum: { $subtract: ["$amount", "$amountPaid"] } } } },
   ]);
   return new Map(rows.map((r) => [String(r._id), r.balance]));
+}
+
+/** Oldest still-open invoice per subscriber, for the row-level "Record payment" action. */
+async function openInvoicesFor(ids: Types.ObjectId[]) {
+  const map = new Map<string, InvoiceDTO>();
+  if (!ids.length) return map;
+  const rows = await Invoice.find({ subscriber: { $in: ids }, status: { $in: ["unpaid", "partial"] } })
+    .sort({ periodStart: 1 })
+    .lean();
+  for (const r of rows) {
+    const key = String(r.subscriber);
+    if (!map.has(key)) map.set(key, toInvoiceDTO(r));
+  }
+  return map;
 }
 
 export async function listSubscribers(params: {
@@ -69,9 +84,10 @@ export async function listSubscribers(params: {
       .lean<LeanSub[]>(),
     Subscriber.countDocuments(filter),
   ]);
-  const balances = await balancesFor(items.map((i) => i._id));
+  const ids = items.map((i) => i._id);
+  const [balances, openInvoices] = await Promise.all([balancesFor(ids), openInvoicesFor(ids)]);
   return {
-    items: items.map((s) => toDTO(s, balances.get(String(s._id)) ?? 0)),
+    items: items.map((s) => toDTO(s, balances.get(String(s._id)) ?? 0, openInvoices.get(String(s._id)) ?? null)),
     total,
     page,
     pageSize: PAGE_SIZE,

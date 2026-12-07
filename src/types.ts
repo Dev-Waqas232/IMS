@@ -41,6 +41,8 @@ export type SubscriberDTO = {
   nextBillingDate: string;
   notes: string;
   balance: number;
+  /** Oldest unpaid/partial invoice, so lists can offer "Record payment" directly. */
+  openInvoice?: InvoiceDTO | null;
   createdAt: string;
 };
 

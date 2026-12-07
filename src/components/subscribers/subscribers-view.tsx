@@ -1,9 +1,10 @@
 "use client";
-import { CalendarClock, MoreHorizontal, Package, Pencil, Plus, Power, PowerOff, Trash2, UserX, Users, Wallet } from "lucide-react";
+import { Banknote, CalendarClock, MoreHorizontal, Package, Pencil, Plus, Power, PowerOff, Trash2, UserX, Users, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { PaymentModal } from "@/components/billing/payment-modal";
 import { SubscriberForm } from "@/components/subscribers/subscriber-form";
 import { SubscriberStatusBadge } from "@/components/subscribers/subscriber-status";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import { useToast } from "@/components/ui/toast";
 import { FilterBar, FilterSelect, Pagination, SearchBox, Tabs } from "@/components/ui/url-controls";
 import { api, apiError } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
-import type { Paginated, PlanDTO, SubscriberDTO } from "@/types";
+import type { InvoiceDTO, Paginated, PlanDTO, SubscriberDTO } from "@/types";
 
 type Counts = { active: number; suspended: number; inactive: number; total: number };
 
@@ -34,6 +35,7 @@ export function SubscribersView({
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<SubscriberDTO | null>(null);
   const [deleting, setDeleting] = useState<SubscriberDTO | null>(null);
+  const [paying, setPaying] = useState<InvoiceDTO | null>(null);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const toast = useToast();
@@ -182,6 +184,8 @@ export function SubscribersView({
                     <Td className="text-right">
                       <RowMenu
                         sub={s}
+                        currency={currency}
+                        onPay={s.openInvoice ? () => setPaying(s.openInvoice ?? null) : undefined}
                         onEdit={() => setEditing(s)}
                         onDelete={() => setDeleting(s)}
                         onStatus={(st) => setStatus(s, st)}
@@ -196,6 +200,7 @@ export function SubscribersView({
         )}
       </Card>
 
+      <PaymentModal invoice={paying} currency={currency} today={today} onClose={() => setPaying(null)} />
       <SubscriberForm open={creating} onClose={() => setCreating(false)} plans={activePlans} today={today} />
       <SubscriberForm open={!!editing} subscriber={editing} onClose={() => setEditing(null)} plans={plans} today={today} />
       <ConfirmDialog
@@ -218,11 +223,15 @@ export function SubscribersView({
 
 function RowMenu({
   sub,
+  currency,
+  onPay,
   onEdit,
   onDelete,
   onStatus,
 }: {
   sub: SubscriberDTO;
+  currency: string;
+  onPay?: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onStatus: (s: SubscriberDTO["status"]) => void;
@@ -256,6 +265,16 @@ function RowMenu({
             transition={{ duration: 0.12 }}
             className="absolute right-0 top-9 z-20 w-48 origin-top-right rounded-2xl border border-border bg-surface p-1 text-fg shadow-lift"
           >
+            {onPay && (
+              <>
+                <button className={`${item} font-medium text-primary`} onClick={act(onPay)}>
+                  <Banknote className="h-4 w-4" />
+                  <span className="flex-1">Record payment</span>
+                  <span className="text-xs tabular-nums text-muted">{formatMoney(sub.balance, currency)}</span>
+                </button>
+                <div className="my-1 h-px bg-border" />
+              </>
+            )}
             <button className={item} onClick={act(onEdit)}>
               <Pencil className="h-4 w-4 text-muted" /> Edit
             </button>

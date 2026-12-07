@@ -3,7 +3,7 @@ import { connectDB } from "@/lib/db";
 import { isObjectId } from "@/lib/http";
 import { Invoice } from "@/models/Invoice";
 import { Subscriber, type SubscriberDoc } from "@/models/Subscriber";
-import type { InvoiceDTO, Paginated, SubscriberDTO } from "@/types";
+import type { CreditEntryDTO, InvoiceDTO, Paginated, SubscriberDTO } from "@/types";
 import { iso, toInvoiceDTO } from "@/server/queries/serialize";
 
 const PAGE_SIZE = 12;
@@ -30,6 +30,7 @@ function toDTO(s: LeanSub, balance = 0, openInvoice: InvoiceDTO | null = null): 
     nextBillingDate: iso(s.nextBillingDate),
     notes: s.notes ?? "",
     balance,
+    credit: s.credit ?? 0,
     openInvoice,
     createdAt: iso(s.createdAt),
   };
@@ -95,9 +96,12 @@ export async function listSubscribers(params: {
   };
 }
 
-export async function getSubscriber(
-  id: string,
-): Promise<{ subscriber: SubscriberDTO; invoices: InvoiceDTO[]; totals: { billed: number; paid: number; balance: number } } | null> {
+export async function getSubscriber(id: string): Promise<{
+  subscriber: SubscriberDTO;
+  invoices: InvoiceDTO[];
+  creditEntries: CreditEntryDTO[];
+  totals: { billed: number; paid: number; balance: number };
+} | null> {
   if (!isObjectId(id)) return null;
   await connectDB();
   const sub = await Subscriber.findById(id).populate("plan", "name price").lean<LeanSub>();
@@ -110,7 +114,20 @@ export async function getSubscriber(
     paid: live.reduce((a, i) => a + i.amountPaid, 0),
     balance: live.reduce((a, i) => a + i.balance, 0),
   };
-  return { subscriber: toDTO(sub, totals.balance), invoices: dtos, totals };
+  const creditEntries: CreditEntryDTO[] = [...(sub.creditEntries ?? [])]
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .map((e) => ({
+      id: String((e as { _id?: unknown })._id ?? ""),
+      amount: e.amount,
+      kind: e.kind as CreditEntryDTO["kind"],
+      date: iso(e.date),
+      method: e.method ?? "cash",
+      reference: e.reference ?? "",
+      note: e.note ?? "",
+      invoiceNumber: e.invoiceNumber ?? "",
+    }));
+
+  return { subscriber: toDTO(sub, totals.balance), invoices: dtos, creditEntries, totals };
 }
 
 export async function subscriberCounts() {

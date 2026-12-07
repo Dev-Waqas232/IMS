@@ -4,7 +4,7 @@ import { toDateOnly } from "@/lib/dates";
 import { assertObjectId, handler, HttpError, ok, readJson } from "@/lib/http";
 import { paymentSchema } from "@/lib/validators";
 import { Invoice } from "@/models/Invoice";
-import { settleStatus } from "@/server/billing";
+import { addCredit, settleStatus } from "@/server/billing";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -20,13 +20,32 @@ export const POST = handler<Ctx>(async (req, { params }) => {
 
   const balance = invoice.amount - (invoice.amountPaid ?? 0);
   if (balance <= 0) throw new HttpError(409, "This invoice is already paid");
-  if (data.amount > balance + 0.0001) {
-    throw new HttpError(422, `Amount exceeds the remaining balance (${balance})`);
-  }
 
-  invoice.payments.push({ ...data, date: toDateOnly(data.date), recordedBy: admin.id });
-  invoice.amountPaid = (invoice.amountPaid ?? 0) + data.amount;
+  const date = toDateOnly(data.date);
+  // Anything beyond this invoice's balance is kept as credit and spent on the
+  // subscriber's other open invoices (oldest first), then on future ones.
+  const applied = Math.min(data.amount, balance);
+  const excess = Math.max(0, data.amount - applied);
+
+  invoice.payments.push({ ...data, amount: applied, date, recordedBy: admin.id });
+  invoice.amountPaid = (invoice.amountPaid ?? 0) + applied;
   invoice.status = settleStatus(invoice.amount, invoice.amountPaid);
   await invoice.save();
-  return ok({ ok: true, status: invoice.status });
+
+  let credit = 0;
+  let settled = 0;
+  if (excess > 0) {
+    const res = await addCredit(invoice.subscriber, {
+      amount: excess,
+      date,
+      method: data.method,
+      reference: data.reference,
+      note: data.note || `Overpayment on ${invoice.number}`,
+      adminId: admin.id,
+    });
+    credit = res?.credit ?? 0;
+    settled = res?.invoicesSettled ?? 0;
+  }
+
+  return ok({ ok: true, status: invoice.status, applied, excess, credit, invoicesSettled: settled });
 });

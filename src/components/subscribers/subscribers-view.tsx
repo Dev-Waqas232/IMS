@@ -1,9 +1,10 @@
 "use client";
-import { Banknote, CalendarClock, MoreHorizontal, Package, Pencil, Plus, Power, PowerOff, Trash2, UserX, Users, Wallet } from "lucide-react";
+import { Banknote, CalendarClock, MoreHorizontal, Package, Pencil, Plus, Power, PowerOff, Trash2, UserX, Users, Wallet, WalletCards } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { AddCreditModal } from "@/components/subscribers/add-credit-modal";
 import { PaymentModal } from "@/components/billing/payment-modal";
 import { SubscriberForm } from "@/components/subscribers/subscriber-form";
 import { SubscriberStatusBadge } from "@/components/subscribers/subscriber-status";
@@ -36,6 +37,7 @@ export function SubscribersView({
   const [editing, setEditing] = useState<SubscriberDTO | null>(null);
   const [deleting, setDeleting] = useState<SubscriberDTO | null>(null);
   const [paying, setPaying] = useState<InvoiceDTO | null>(null);
+  const [crediting, setCrediting] = useState<SubscriberDTO | null>(null);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const toast = useToast();
@@ -177,6 +179,8 @@ export function SubscribersView({
                     <Td className="text-right tabular-nums">
                       {s.balance > 0 ? (
                         <span className="font-semibold text-rose-600 dark:text-rose-400">{formatMoney(s.balance, currency)}</span>
+                      ) : s.credit > 0 ? (
+                        <span className="text-xs font-medium text-primary">{formatMoney(s.credit, currency)} credit</span>
                       ) : (
                         <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">Clear</span>
                       )}
@@ -186,6 +190,7 @@ export function SubscribersView({
                         sub={s}
                         currency={currency}
                         onPay={s.openInvoice ? () => setPaying(s.openInvoice ?? null) : undefined}
+                        onCredit={() => setCrediting(s)}
                         onEdit={() => setEditing(s)}
                         onDelete={() => setDeleting(s)}
                         onStatus={(st) => setStatus(s, st)}
@@ -201,6 +206,7 @@ export function SubscribersView({
       </Card>
 
       <PaymentModal invoice={paying} currency={currency} today={today} onClose={() => setPaying(null)} />
+      <AddCreditModal subscriber={crediting} currency={currency} today={today} onClose={() => setCrediting(null)} />
       <SubscriberForm open={creating} onClose={() => setCreating(false)} plans={activePlans} today={today} />
       <SubscriberForm open={!!editing} subscriber={editing} onClose={() => setEditing(null)} plans={plans} today={today} />
       <ConfirmDialog
@@ -225,6 +231,7 @@ function RowMenu({
   sub,
   currency,
   onPay,
+  onCredit,
   onEdit,
   onDelete,
   onStatus,
@@ -232,6 +239,7 @@ function RowMenu({
   sub: SubscriberDTO;
   currency: string;
   onPay?: () => void;
+  onCredit: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onStatus: (s: SubscriberDTO["status"]) => void;
@@ -245,7 +253,8 @@ function RowMenu({
   }, []);
 
   const item =
-    "flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition-colors hover:bg-surface-2";
+    "flex w-full cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm " +
+    "text-fg-soft transition-colors hover:bg-surface-2 hover:text-fg [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0";
   const act = (fn: () => void) => () => {
     setOpen(false);
     fn();
@@ -263,39 +272,51 @@ function RowMenu({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: -4 }}
             transition={{ duration: 0.12 }}
-            className="absolute right-0 top-9 z-20 w-48 origin-top-right rounded-2xl border border-border bg-surface p-1 text-fg shadow-lift"
+            className="absolute right-0 top-9 z-20 w-56 origin-top-right rounded-2xl border border-border bg-surface p-1.5 text-fg shadow-lift"
           >
-            {onPay && (
-              <>
-                <button className={`${item} font-medium text-primary`} onClick={act(onPay)}>
-                  <Banknote className="h-4 w-4" />
-                  <span className="flex-1">Record payment</span>
-                  <span className="text-xs tabular-nums text-muted">{formatMoney(sub.balance, currency)}</span>
-                </button>
-                <div className="my-1 h-px bg-border" />
-              </>
+            {onPay ? (
+              <button
+                className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl bg-primary-soft px-3 py-2.5 text-left transition-colors hover:brightness-95"
+                onClick={act(onPay)}
+              >
+                <Banknote className="h-4 w-4 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium leading-tight text-primary">Record payment</span>
+                  <span className="block text-[11px] leading-tight text-muted">
+                    {formatMoney(sub.balance, currency)} outstanding
+                  </span>
+                </span>
+              </button>
+            ) : (
+              <button className={item} onClick={act(onCredit)}>
+                <WalletCards className="text-muted" /> Add credit
+              </button>
             )}
+            <div className="my-1.5 h-px bg-border" />
             <button className={item} onClick={act(onEdit)}>
-              <Pencil className="h-4 w-4 text-muted" /> Edit
+              <Pencil className="text-muted" /> Edit
             </button>
             {sub.status !== "active" && (
               <button className={item} onClick={act(() => onStatus("active"))}>
-                <Power className="h-4 w-4 text-emerald-500" /> Activate
+                <Power className="text-emerald-500" /> Activate
               </button>
             )}
             {sub.status === "active" && (
               <button className={item} onClick={act(() => onStatus("suspended"))}>
-                <PowerOff className="h-4 w-4 text-amber-500" /> Suspend
+                <PowerOff className="text-amber-500" /> Suspend
               </button>
             )}
             {sub.status !== "inactive" && (
               <button className={item} onClick={act(() => onStatus("inactive"))}>
-                <UserX className="h-4 w-4 text-muted" /> Mark inactive
+                <UserX className="text-muted" /> Mark inactive
               </button>
             )}
-            <div className="my-1 h-px bg-border" />
-            <button className={`${item} text-rose-600 dark:text-rose-400`} onClick={act(onDelete)}>
-              <Trash2 className="h-4 w-4" /> Delete
+            <div className="my-1.5 h-px bg-border" />
+            <button
+              className={`${item} text-rose-600 hover:bg-rose-500/10 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-400`}
+              onClick={act(onDelete)}
+            >
+              <Trash2 /> Delete
             </button>
           </motion.div>
         )}

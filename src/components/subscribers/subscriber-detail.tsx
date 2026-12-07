@@ -1,9 +1,10 @@
 "use client";
-import { ArrowLeft, CalendarClock, FileText, Hash, Mail, MapPin, Pencil, Phone, Power, PowerOff, Receipt, Wallet, IdCard } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, CalendarClock, FileText, Hash, Mail, MapPin, Pencil, Phone, Power, PowerOff, Receipt, Wallet, WalletCards, IdCard } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { InvoiceTable } from "@/components/billing/invoice-table";
+import { AddCreditModal } from "@/components/subscribers/add-credit-modal";
 import { SubscriberForm } from "@/components/subscribers/subscriber-form";
 import { SubscriberStatusBadge } from "@/components/subscribers/subscriber-status";
 import { Button } from "@/components/ui/button";
@@ -12,12 +13,14 @@ import { Avatar, EmptyState } from "@/components/ui/misc";
 import { StatCard } from "@/components/ui/stat-card";
 import { useToast } from "@/components/ui/toast";
 import { api, apiError } from "@/lib/api";
+import { PAYMENT_METHOD_LABELS } from "@/lib/billing";
 import { formatDate, formatMoney } from "@/lib/format";
-import type { InvoiceDTO, PlanDTO, SubscriberDTO } from "@/types";
+import type { CreditEntryDTO, InvoiceDTO, PlanDTO, SubscriberDTO } from "@/types";
 
 export function SubscriberDetail({
   subscriber: s,
   invoices,
+  creditEntries,
   totals,
   plans,
   currency,
@@ -26,6 +29,7 @@ export function SubscriberDetail({
 }: {
   subscriber: SubscriberDTO;
   invoices: InvoiceDTO[];
+  creditEntries: CreditEntryDTO[];
   totals: { billed: number; paid: number; balance: number };
   plans: PlanDTO[];
   currency: string;
@@ -35,6 +39,7 @@ export function SubscriberDetail({
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
+  const [crediting, setCrediting] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const setStatus = async (status: SubscriberDTO["status"]) => {
@@ -81,6 +86,9 @@ export function SubscriberDetail({
               <Power className="h-4 w-4" /> Activate
             </Button>
           )}
+          <Button variant="outline" onClick={() => setCrediting(true)}>
+            <WalletCards className="h-4 w-4" /> Add credit
+          </Button>
           <Button onClick={() => setEditing(true)}>
             <Pencil className="h-4 w-4" /> Edit
           </Button>
@@ -88,7 +96,14 @@ export function SubscriberDetail({
       </div>
 
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard index={0} label="Outstanding balance" value={formatMoney(totals.balance, currency)} icon={<Wallet />} accent={totals.balance > 0 ? "red" : "green"} />
+        <StatCard
+          index={0}
+          label="Outstanding balance"
+          value={formatMoney(totals.balance, currency)}
+          sub={s.credit > 0 ? `${formatMoney(s.credit, currency)} credit in hand` : undefined}
+          icon={<Wallet />}
+          accent={totals.balance > 0 ? "red" : s.credit > 0 ? "primary" : "green"}
+        />
         <StatCard index={1} label="Total billed" value={formatMoney(totals.billed, currency)} icon={<Receipt />} accent="primary" />
         <StatCard index={2} label="Total paid" value={formatMoney(totals.paid, currency)} icon={<FileText />} accent="green" />
         <StatCard
@@ -117,6 +132,42 @@ export function SubscriberDetail({
               </div>
             )}
           </dl>
+          {creditEntries.length > 0 && (
+            <div className="border-t border-border p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">Credit activity</h4>
+                <span className="text-xs font-medium text-primary">{formatMoney(s.credit, currency)} in hand</span>
+              </div>
+              <ul className="space-y-2.5">
+                {creditEntries.slice(0, 8).map((e) => (
+                  <li key={e.id} className="flex items-start gap-2.5 text-xs">
+                    <span
+                      className={
+                        e.kind === "in"
+                          ? "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary"
+                          : "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-muted"
+                      }
+                    >
+                      {e.kind === "in" ? <ArrowDownLeft className="h-3.5 w-3.5" /> : <ArrowUpRight className="h-3.5 w-3.5" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium text-fg">
+                        {e.kind === "in" ? "Advance received" : `Applied to ${e.invoiceNumber || "invoice"}`}
+                      </span>
+                      <span className="block text-muted">
+                        {formatDate(e.date)}
+                        {e.kind === "in" && ` · ${PAYMENT_METHOD_LABELS[e.method] ?? e.method}`}
+                      </span>
+                    </span>
+                    <span className={e.kind === "in" ? "tabular-nums text-primary" : "tabular-nums text-muted"}>
+                      {e.kind === "in" ? "+" : "−"}
+                      {formatMoney(e.amount, currency)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Card>
 
         <Card className="lg:col-span-2">
@@ -129,6 +180,12 @@ export function SubscriberDetail({
         </Card>
       </div>
 
+      <AddCreditModal
+        subscriber={crediting ? s : null}
+        currency={currency}
+        today={today}
+        onClose={() => setCrediting(false)}
+      />
       <SubscriberForm open={editing} subscriber={s} onClose={() => setEditing(false)} plans={plans} today={today} />
     </>
   );

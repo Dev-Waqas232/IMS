@@ -42,6 +42,12 @@ Axios · Mongoose · lucide-react · jose · bcryptjs · next-themes · zod.
   `POST`/`PATCH`/`DELETE /api/categories` back it (PATCH renames and moves every expense that uses
   the old name, DELETE is blocked while any expense uses it). The expense form can also add one
   inline. `Expense.category` is a free-form string — never a schema enum.
+- **Advance payments are credit-based, never pre-generated invoices.** A payment larger than an
+  invoice's balance is accepted: the excess goes to `Subscriber.credit` with a `creditEntries`
+  ledger row, and `applyCreditToOpenInvoices()` (`src/server/billing.ts`) spends it on open
+  invoices oldest-first, then on each new invoice as `billSubscriber()` creates it. Credit-funded
+  payments are recorded on the invoice with method `credit`. `POST /api/subscribers/:id/credit`
+  takes an advance when nothing is open. Never create an invoice ahead of its billing cycle.
 - Invoice display status (paid / pending / due soon / overdue / void) is derived by
   `getInvoiceDisplayStatus()` in `src/lib/billing.ts` — never store it.
 - **No grace period**: `dueDate` always equals `issueDate` (the subscriber's billing day). There is

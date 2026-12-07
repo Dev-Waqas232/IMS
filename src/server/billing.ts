@@ -58,7 +58,94 @@ export async function billSubscriber(subscriberId: string | Types.ObjectId, toda
     sub.nextBillingDate = periodEnd;
   }
   await sub.save();
+  if (created > 0 && (sub.credit ?? 0) > 0) await applyCreditToOpenInvoices(sub._id, today);
   return created;
+}
+
+type CreditMeta = {
+  amount: number;
+  date?: Date;
+  method?: string;
+  reference?: string;
+  note?: string;
+  adminId?: string | null;
+};
+
+/**
+ * Spends a subscriber's available credit on their open invoices, oldest first.
+ * Each application is recorded both as an invoice payment (method "credit") and
+ * as an "applied" entry on the subscriber's credit ledger.
+ */
+export async function applyCreditToOpenInvoices(
+  subscriberId: string | Types.ObjectId,
+  today = todayUTC(),
+  adminId: string | null = null,
+) {
+  await connectDB();
+  const sub = await Subscriber.findById(subscriberId);
+  if (!sub || (sub.credit ?? 0) <= 0) return { applied: 0, invoicesSettled: 0 };
+
+  const open = await Invoice.find({
+    subscriber: sub._id,
+    status: { $in: ["unpaid", "partial"] },
+  }).sort({ periodStart: 1 });
+
+  let applied = 0;
+  let invoicesSettled = 0;
+  for (const inv of open) {
+    if ((sub.credit ?? 0) <= 0) break;
+    const balance = inv.amount - (inv.amountPaid ?? 0);
+    if (balance <= 0) continue;
+    const take = Math.min(balance, sub.credit ?? 0);
+    inv.payments.push({
+      amount: take,
+      method: "credit",
+      date: today,
+      reference: "",
+      note: "Applied from advance credit",
+      recordedBy: adminId,
+    });
+    inv.amountPaid = (inv.amountPaid ?? 0) + take;
+    inv.status = settleStatus(inv.amount, inv.amountPaid);
+    await inv.save();
+
+    sub.credit = (sub.credit ?? 0) - take;
+    sub.creditEntries.push({
+      amount: take,
+      kind: "applied",
+      date: today,
+      method: "credit",
+      invoice: inv._id,
+      invoiceNumber: inv.number,
+      recordedBy: adminId,
+    });
+    applied += take;
+    if (inv.status === "paid") invoicesSettled++;
+  }
+  await sub.save();
+  return { applied, invoicesSettled };
+}
+
+/** Takes money in advance, then immediately spends it on anything already open. */
+export async function addCredit(subscriberId: string | Types.ObjectId, meta: CreditMeta) {
+  await connectDB();
+  const sub = await Subscriber.findById(subscriberId);
+  if (!sub) return null;
+  const date = meta.date ?? todayUTC();
+  sub.credit = (sub.credit ?? 0) + meta.amount;
+  sub.creditEntries.push({
+    amount: meta.amount,
+    kind: "in",
+    date,
+    method: meta.method ?? "cash",
+    reference: meta.reference ?? "",
+    note: meta.note ?? "",
+    recordedBy: meta.adminId ?? null,
+  });
+  await sub.save();
+  const result = await applyCreditToOpenInvoices(sub._id, date, meta.adminId ?? null);
+  const after = await Subscriber.findById(sub._id, { credit: 1 }).lean();
+  return { ...result, credit: after?.credit ?? 0 };
 }
 
 /** Bills every active subscriber whose cycle has started. Used by the daily cron. */

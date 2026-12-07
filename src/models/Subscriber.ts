@@ -3,6 +3,22 @@ import { Schema, model, models, type InferSchemaType, type Model } from "mongoos
 export const SUBSCRIBER_STATUSES = ["active", "suspended", "inactive"] as const;
 export type SubscriberStatus = (typeof SUBSCRIBER_STATUSES)[number];
 
+/** One movement of a subscriber's credit: "in" = money taken in advance, "applied" = spent on an invoice. */
+const CreditEntrySchema = new Schema(
+  {
+    amount: { type: Number, required: true, min: 0 },
+    kind: { type: String, enum: ["in", "applied"], required: true },
+    date: { type: Date, required: true },
+    method: { type: String, default: "cash" },
+    reference: { type: String, default: "" },
+    note: { type: String, default: "" },
+    invoice: { type: Schema.Types.ObjectId, ref: "Invoice", default: null },
+    invoiceNumber: { type: String, default: "" },
+    recordedBy: { type: Schema.Types.ObjectId, ref: "Admin", default: null },
+  },
+  { timestamps: true },
+);
+
 const SubscriberSchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
@@ -18,6 +34,9 @@ const SubscriberSchema = new Schema(
     anchorDay: { type: Number, required: true, min: 1, max: 31 },
     nextBillingDate: { type: Date, required: true },
     notes: { type: String, default: "" },
+    /** Money held in advance, applied automatically to the next invoices. */
+    credit: { type: Number, default: 0, min: 0 },
+    creditEntries: { type: [CreditEntrySchema], default: [] },
   },
   { timestamps: true },
 );

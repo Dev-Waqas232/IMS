@@ -1,4 +1,5 @@
 "use client";
+import { WalletCards } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -39,13 +40,22 @@ function PaymentForm({ invoice, currency, today, onClose }: { invoice: InvoiceDT
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(false);
+  const overpay = Math.max(0, Number(amount || 0) - invoice.balance);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
       const { data } = await api.post(`/invoices/${invoice.id}/payments`, { amount: Number(amount), method, date, reference, note });
-      toast.success(data.status === "paid" ? "Invoice fully paid" : "Partial payment recorded");
+      toast.success(
+        data.excess > 0
+          ? `Payment recorded · ${formatMoney(data.excess, currency)} kept as credit${
+              data.invoicesSettled ? ` · ${data.invoicesSettled} more invoice${data.invoicesSettled === 1 ? "" : "s"} settled` : ""
+            }`
+          : data.status === "paid"
+            ? "Invoice fully paid"
+            : "Partial payment recorded",
+      );
       onClose();
       router.refresh();
     } catch (err) {
@@ -74,12 +84,19 @@ function PaymentForm({ invoice, currency, today, onClose }: { invoice: InvoiceDT
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label={`Amount (${currency})`}>
-          <Input required type="number" min={0.01} max={invoice.balance} step="any" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+          <Input required type="number" min={0.01} step="any" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
         </Field>
         <Field label="Date">
           <DateField value={date} onChange={setDate} />
         </Field>
       </div>
+      {overpay > 0 && (
+        <p className="flex items-start gap-2 rounded-xl bg-primary-soft px-3 py-2 text-xs text-primary">
+          <WalletCards className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          {formatMoney(overpay, currency)} over this invoice — it settles their other open invoices first, then stays as
+          credit for the next one.
+        </p>
+      )}
       <Field label="Method">
         <SelectMenu
           value={method}

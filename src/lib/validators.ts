@@ -51,6 +51,14 @@ export const paymentSchema = z.object({
   note: optStr,
 });
 
+export const creditSchema = z.object({
+  amount: z.coerce.number().positive("Amount must be greater than 0"),
+  method: z.enum(["cash", "bank", "card", "mobile_wallet", "other"]).default("cash"),
+  date: dateStr,
+  reference: optStr,
+  note: optStr,
+});
+
 export const voidSchema = z.object({ reason: z.string().trim().max(300).optional().default("") });
 
 export const expenseSchema = z.object({

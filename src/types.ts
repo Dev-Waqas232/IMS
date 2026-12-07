@@ -41,9 +41,22 @@ export type SubscriberDTO = {
   nextBillingDate: string;
   notes: string;
   balance: number;
+  /** Money held in advance, applied automatically to the next invoices. */
+  credit: number;
   /** Oldest unpaid/partial invoice, so lists can offer "Record payment" directly. */
   openInvoice?: InvoiceDTO | null;
   createdAt: string;
+};
+
+export type CreditEntryDTO = {
+  id: string;
+  amount: number;
+  kind: "in" | "applied";
+  date: string;
+  method: string;
+  reference: string;
+  note: string;
+  invoiceNumber: string;
 };
 
 export type PaymentDTO = {

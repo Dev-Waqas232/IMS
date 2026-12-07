@@ -61,6 +61,10 @@ Stored payment state: `unpaid | partial | paid | void`. Payments are embedded on
 
 Paid invoices show the date they were settled instead of a due date.
 
+**Advance payments** are held as subscriber **credit** (no invoices are created ahead of their
+cycle). Paying more than an invoice's balance pushes the excess to credit, which settles other open
+invoices oldest-first and is then applied automatically to each new invoice as it is generated.
+
 **Outstanding** = sum of all unpaid balances. Split into **Pending** (not yet past due, incl. due
 soon) and **Overdue**.
 

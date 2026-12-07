@@ -68,4 +68,5 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   card: "Card",
   mobile_wallet: "Mobile wallet",
   other: "Other",
+  credit: "From credit",
 };

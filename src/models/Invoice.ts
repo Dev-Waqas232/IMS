@@ -1,7 +1,7 @@
 import { Schema, model, models, type InferSchemaType, type Model } from "mongoose";
 
 export const INVOICE_STATUSES = ["unpaid", "partial", "paid", "void"] as const;
-export const PAYMENT_METHODS = ["cash", "bank", "card", "mobile_wallet", "other"] as const;
+export const PAYMENT_METHODS = ["cash", "bank", "card", "mobile_wallet", "other", "credit"] as const;
 
 const PaymentSchema = new Schema(
   {

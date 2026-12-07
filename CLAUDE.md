@@ -10,6 +10,8 @@ ISP management system (single company, admin-only). Full plan and business rules
 - `pnpm seed` — create company + first admin from `SEED_*` env vars (`pnpm seed --demo` adds sample data)
 - `pnpm clear-data --confirm` — delete all plans, subscribers, invoices and expenses and reset the
   invoice counter; admins and the company settings document (categories included) are kept
+- `pnpm fix-due-dates --confirm` — one-off backfill: resets `dueDate` to `issueDate` on invoices
+  written before the grace period was removed (already run; idempotent)
 - `pnpm reset-password <email> <newPassword>` — CLI password reset
 
 Env: copy `.env.example` → `.env.local` (`MONGODB_URI`, `JWT_SECRET`, `CRON_SECRET`, `APP_TIMEZONE`, `SEED_*`).

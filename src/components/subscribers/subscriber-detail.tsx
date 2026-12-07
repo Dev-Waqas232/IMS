@@ -95,7 +95,7 @@ export function SubscriberDetail({
           index={3}
           label="Next bill"
           value={s.status === "active" ? formatDate(s.nextBillingDate) : "Paused"}
-          sub={`Billing day ${s.anchorDay}${s.plan ? ` · ${formatMoney(s.plan.price, currency)}` : ""}`}
+          sub={s.plan ? formatMoney(s.plan.price, currency) : undefined}
           icon={<CalendarClock />}
           accent="copper"
         />

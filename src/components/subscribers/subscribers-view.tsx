@@ -171,7 +171,6 @@ export function SubscribersView({
                     </Td>
                     <Td className="whitespace-nowrap text-xs">
                       {s.status === "active" ? formatDate(s.nextBillingDate) : <span className="text-muted">Paused</span>}
-                      <p className="text-muted">Cycle day {s.anchorDay}</p>
                     </Td>
                     <Td className="text-right tabular-nums">
                       {s.balance > 0 ? (

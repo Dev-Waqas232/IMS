@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { api, apiError } from "@/lib/api";
-import { PAYMENT_METHOD_LABELS } from "@/lib/billing";
+import { PAYMENT_METHOD_LABELS, lastPaymentDate } from "@/lib/billing";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { InvoiceDTO } from "@/types";
 
@@ -44,6 +44,8 @@ export function InvoiceDetailModal({
     }
   };
 
+  const paidOn = invoice && invoice.status === "paid" ? lastPaymentDate(invoice.payments) : null;
+
   return (
     <Modal open={!!invoice} onClose={onClose} title={invoice?.number ?? "Invoice"} size="lg">
       {invoice && (
@@ -69,7 +71,7 @@ export function InvoiceDetailModal({
               ["Amount", formatMoney(invoice.amount, currency)],
               ["Paid", formatMoney(invoice.amountPaid, currency)],
               ["Balance", formatMoney(invoice.balance, currency)],
-              ["Due date", formatDate(invoice.dueDate)],
+              paidOn ? ["Paid on", formatDate(paidOn)] : ["Due date", formatDate(invoice.dueDate)],
             ].map(([k, v]) => (
               <div key={k} className="rounded-xl bg-surface-2 p-3">
                 <p className="text-xs text-muted">{k}</p>

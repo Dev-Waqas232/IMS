@@ -25,7 +25,7 @@ export function CompanySettings({ company }: { company: CompanyDTO }) {
     e.preventDefault();
     setLoading(true);
     try {
-      await api.patch("/settings/company", { ...f, dueDays: Number(f.dueDays), warningDays: Number(f.warningDays) });
+      await api.patch("/settings/company", { ...f, warningDays: Number(f.warningDays) });
       toast.success("Company settings saved");
       router.refresh();
     } catch (err) {
@@ -67,7 +67,7 @@ export function CompanySettings({ company }: { company: CompanyDTO }) {
       </Card>
 
       <Card>
-        <CardHeader icon={<ReceiptText />} title="Billing preferences" description="Changes apply to invoices generated from now on." />
+        <CardHeader icon={<ReceiptText />} title="Billing preferences" description="Invoices are due on each subscriber's billing day. Changes apply to invoices generated from now on." />
         <div className="grid gap-4 p-5 sm:grid-cols-2">
           <Field label="Currency">
             <SelectMenu
@@ -78,9 +78,6 @@ export function CompanySettings({ company }: { company: CompanyDTO }) {
           </Field>
           <Field label="Invoice prefix">
             <Input required maxLength={10} value={f.invoicePrefix} onChange={set("invoicePrefix")} />
-          </Field>
-          <Field label="Payment due after (days)" hint="From the invoice date">
-            <Input required type="number" min={0} max={60} value={f.dueDays} onChange={set("dueDays")} />
           </Field>
           <Field label="'Due soon' warning (days)" hint="Amber badge window">
             <Input required type="number" min={0} max={30} value={f.warningDays} onChange={set("warningDays")} />

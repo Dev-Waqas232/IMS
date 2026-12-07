@@ -10,7 +10,6 @@ const CompanySchema = new Schema(
     website: { type: String, default: "", trim: true },
     logo: { type: String, default: "" }, // base64 data URL
     currency: { type: String, default: "PKR" },
-    dueDays: { type: Number, default: 7, min: 0, max: 60 },
     warningDays: { type: Number, default: 3, min: 0, max: 30 },
     invoicePrefix: { type: String, default: "INV" },
     invoiceSeq: { type: Number, default: 0 },

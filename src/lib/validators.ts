@@ -75,7 +75,6 @@ export const companySchema = z.object({
     .trim()
     .toUpperCase()
     .regex(/^[A-Z]{3}$/, "Use a 3-letter currency code"),
-  dueDays: z.coerce.number().int().min(0).max(60),
   warningDays: z.coerce.number().int().min(0).max(30),
   invoicePrefix: z.string().trim().min(1).max(10),
 });

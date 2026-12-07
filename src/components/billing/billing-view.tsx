@@ -21,7 +21,6 @@ export function BillingView({
   summary,
   currency,
   warningDays,
-  dueDays,
   today,
   tab,
 }: {
@@ -29,7 +28,6 @@ export function BillingView({
   summary: Summary;
   currency: string;
   warningDays: number;
-  dueDays: number;
   today: string;
   tab: string;
 }) {
@@ -59,7 +57,7 @@ export function BillingView({
       <PageHeader
         icon={<CreditCard />}
         title="Billing"
-        description={`Invoices are issued on each subscriber's billing day and are due ${dueDays} day${dueDays === 1 ? "" : "s"} later.`}
+        description="Invoices are issued on each subscriber's billing day and are due the same day."
         actions={
           <Button variant="outline" onClick={runBilling} loading={running} title="Generate any invoices due up to today (the daily cron does this automatically)">
             {!running && <PlayCircle className="h-4 w-4" />} Run billing now

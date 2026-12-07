@@ -13,7 +13,23 @@ import { Table, Td, Th, rowClass } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
 import { api, apiError } from "@/lib/api";
 import { formatDate, formatMoney, formatShortDate } from "@/lib/format";
+import { lastPaymentDate } from "@/lib/billing";
 import type { InvoiceDTO } from "@/types";
+
+/** Paid invoices have no due date worth showing — show when they were settled instead. */
+function DueCell({ invoice }: { invoice: InvoiceDTO }) {
+  const paidOn = invoice.status === "paid" ? lastPaymentDate(invoice.payments) : null;
+  if (invoice.status === "void") return <span className="text-muted">—</span>;
+  if (paidOn) {
+    return (
+      <span className="text-emerald-600 dark:text-emerald-400">
+        {formatDate(paidOn)}
+        <span className="block text-[11px] text-muted">Paid</span>
+      </span>
+    );
+  }
+  return <span>{formatDate(invoice.dueDate)}</span>;
+}
 
 export function InvoiceTable({
   invoices,
@@ -74,7 +90,7 @@ export function InvoiceTable({
             <Th align="right" icon={<Wallet />}>
               Balance
             </Th>
-            <Th>Due</Th>
+            <Th>Due / paid</Th>
             <Th>Status</Th>
             <Th align="right">Actions</Th>
           </tr>
@@ -107,7 +123,9 @@ export function InvoiceTable({
               <Td className="text-right tabular-nums">
                 {inv.balance > 0 ? <span className="font-medium">{formatMoney(inv.balance, currency)}</span> : <span className="text-muted">—</span>}
               </Td>
-              <Td className="whitespace-nowrap text-xs">{formatDate(inv.dueDate)}</Td>
+              <Td className="whitespace-nowrap text-xs">
+                <DueCell invoice={inv} />
+              </Td>
               <Td>
                 <InvoiceStatusBadge invoice={inv} today={today} warningDays={warningDays} />
               </Td>

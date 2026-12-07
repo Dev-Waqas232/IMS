@@ -21,7 +21,6 @@ export default async function BillingPage({ searchParams }: { searchParams: SP }
       summary={summary}
       currency={company.currency}
       warningDays={company.warningDays}
-      dueDays={company.dueDays}
       today={todayUTC().toISOString()}
       tab={sp.tab ?? "all"}
     />

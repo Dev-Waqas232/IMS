@@ -37,7 +37,7 @@ lucide-react · jose · bcryptjs · next-themes · zod.
   (the anchor is remembered so it returns to 31 rather than drifting to 28).
 - An invoice is issued at the **start** of each cycle (billed in advance) for the plan price at
   that moment (price is snapshotted on the invoice; plan changes apply from the next cycle).
-- `dueDate = issueDate + company.dueDays` (default 7).
+- `dueDate = issueDate` — **no grace period**: payment is due on the billing day itself.
 - Creating a subscriber immediately invoices the current cycle.
 - **Daily cron** `POST /api/cron/billing` (header `x-cron-secret: $CRON_SECRET`) creates invoices
   for every active subscriber whose `nextBillingDate <= today`, catching up missed days.
@@ -51,20 +51,22 @@ lucide-react · jose · bcryptjs · next-themes · zod.
 | Status | Rule | Badge |
 |---|---|---|
 | Paid | balance = 0 | green |
-| Pending | unpaid/partial, more than 3 days to due date | neutral/blue |
-| Due soon | unpaid/partial, 0–3 days to due date ("Due in 2 days", "Due today") | **amber** |
+| Pending | unpaid/partial, before the due date | neutral |
+| Due soon | unpaid/partial, 0–3 days to due date — with no grace period this is the billing day itself ("Due today") | **amber** |
 | Overdue | unpaid/partial, from the day after the due date ("Overdue · Pending · 4 days") | **red** |
 | Void | cancelled by admin | gray |
 
 Stored payment state: `unpaid | partial | paid | void`. Payments are embedded on the invoice
 (amount, method, date, reference, note); partial payments are supported.
 
+Paid invoices show the date they were settled instead of a due date.
+
 **Outstanding** = sum of all unpaid balances. Split into **Pending** (not yet past due, incl. due
 soon) and **Overdue**.
 
 ## Data model
 
-- **Company** (singleton): name, email, phone, address, logo, currency, dueDays, warningDays (3), invoicePrefix, invoiceSeq.
+- **Company** (singleton): name, email, phone, address, logo, currency, warningDays (3), invoicePrefix, invoiceSeq.
 - **Admin**: name, email (unique), passwordHash, avatar, resetTokenHash, resetTokenExpires, createdBy, lastLoginAt.
 - **Plan**: name, downloadMbps, uploadMbps, dataCapGB (null = unlimited), price, description, isActive.
 - **Subscriber**: name, email, phone, cnic, address, area, connectionId, plan, status (`active|suspended|inactive`), startDate, anchorDay, nextBillingDate, notes.

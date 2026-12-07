@@ -8,7 +8,6 @@ export type CompanyDTO = {
   website: string;
   logo: string;
   currency: string;
-  dueDays: number;
   warningDays: number;
   invoicePrefix: string;
   expenseCategories: string[];

@@ -24,7 +24,6 @@ export async function getCompanyDTO(): Promise<CompanyDTO> {
     website: c.website ?? "",
     logo: c.logo ?? "",
     currency: c.currency ?? "PKR",
-    dueDays: c.dueDays ?? 7,
     warningDays: c.warningDays ?? 3,
     invoicePrefix: c.invoicePrefix ?? "INV",
     expenseCategories:

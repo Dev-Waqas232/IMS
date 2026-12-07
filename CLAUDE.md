@@ -42,6 +42,9 @@ Axios · Mongoose · lucide-react · jose · bcryptjs · next-themes · zod.
   inline. `Expense.category` is a free-form string — never a schema enum.
 - Invoice display status (paid / pending / due soon / overdue / void) is derived by
   `getInvoiceDisplayStatus()` in `src/lib/billing.ts` — never store it.
+- **No grace period**: `dueDate` always equals `issueDate` (the subscriber's billing day). There is
+  no `dueDays` setting — do not reintroduce one. A paid invoice shows the date of its last payment
+  (`lastPaymentDate()`) in place of a due date.
 - Billing cycles use clamped month addition with a remembered `anchorDay` (see `plan.md`).
 
 ## Layout

@@ -12,6 +12,15 @@ export type DisplayStatusInfo = {
   daysLeft: number | null;
 };
 
+/** Date of the most recent payment, or null when nothing has been paid. */
+export function lastPaymentDate(payments: { date: string | Date }[]): string | null {
+  if (!payments.length) return null;
+  return payments.reduce((latest, p) => {
+    const d = new Date(p.date).toISOString();
+    return d > latest ? d : latest;
+  }, new Date(payments[0].date).toISOString());
+}
+
 export function getInvoiceDisplayStatus(
   inv: { status: InvoiceStoredStatus; dueDate: Date | string; amount: number; amountPaid: number },
   today: Date,

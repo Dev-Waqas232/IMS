@@ -1,11 +1,10 @@
 import { Types } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { addDays, addMonthsAnchored, todayUTC } from "@/lib/dates";
+import { addMonthsAnchored, todayUTC } from "@/lib/dates";
 import { Company } from "@/models/Company";
 import { Invoice } from "@/models/Invoice";
 import { Plan } from "@/models/Plan";
 import { Subscriber } from "@/models/Subscriber";
-import { getCompany } from "@/server/queries/company";
 
 /** Atomically reserves the next invoice number, e.g. INV-000042. */
 async function nextInvoiceNumber() {
@@ -24,7 +23,6 @@ async function nextInvoiceNumber() {
  */
 export async function billSubscriber(subscriberId: string | Types.ObjectId, today = todayUTC()) {
   await connectDB();
-  const company = await getCompany();
   const sub = await Subscriber.findById(subscriberId);
   if (!sub || sub.status !== "active") return 0;
   const plan = await Plan.findById(sub.plan).lean();
@@ -47,7 +45,8 @@ export async function billSubscriber(subscriberId: string | Types.ObjectId, toda
           periodStart,
           periodEnd,
           issueDate: periodStart,
-          dueDate: addDays(periodStart, company.dueDays ?? 7),
+          // No grace period: payment is due on the billing day itself.
+          dueDate: periodStart,
           status: plan.price > 0 ? "unpaid" : "paid",
         });
         created++;

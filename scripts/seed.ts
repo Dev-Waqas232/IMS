@@ -62,7 +62,6 @@ async function seedDemo() {
   }
 
   const company = (await Company.findOne())!;
-  const dueDays = company.dueDays ?? 7;
   const today = todayUTC();
 
   const plans = await Plan.insertMany([
@@ -110,7 +109,7 @@ async function seedDemo() {
     let periodStart = startDate;
     while (periodStart.getTime() <= today.getTime()) {
       const periodEnd = addMonthsAnchored(periodStart, 1, day);
-      const dueDate = addDays(periodStart, dueDays);
+      const dueDate = periodStart;
       const isLatest = periodEnd.getTime() > today.getTime();
       // Older invoices mostly paid; recent ones mixed so every status shows up
       const roll = (i * 31 + periodStart.getUTCMonth() * 7) % 10;
@@ -118,7 +117,7 @@ async function seedDemo() {
       if (!isLatest) paid = roll < 8 ? plan.price : roll < 9 ? Math.round(plan.price / 2) : 0;
       else paid = roll < 3 ? plan.price : roll < 4 ? Math.round(plan.price / 2) : 0;
 
-      const payDate = addDays(periodStart, Math.min(dueDays, 1 + (roll % 6)));
+      const payDate = addDays(periodStart, roll % 6);
       const payments = paid > 0 && payDate.getTime() <= today.getTime()
         ? [{ amount: paid, method: ["cash", "bank", "mobile_wallet"][roll % 3], date: payDate }]
         : [];

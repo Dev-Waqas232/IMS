@@ -1,0 +1,25 @@
+name: Daily billing
+
+# Generates invoices for subscribers whose billing cycle starts today.
+# Required repository secrets:
+#   APP_URL      e.g. https://isp.example.com   (no trailing slash)
+#   CRON_SECRET  same value as CRON_SECRET in the app's environment
+
+on:
+  schedule:
+    - cron: "10 19 * * *" # 19:10 UTC = 00:10 Asia/Karachi
+  workflow_dispatch: {}
+
+jobs:
+  bill:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run billing
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body -sS -X POST \
+            -H "x-cron-secret: ${CRON_SECRET}" \
+            --retry 3 --retry-delay 20 \
+            "${APP_URL}/api/cron/billing"

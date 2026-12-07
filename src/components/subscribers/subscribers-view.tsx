@@ -1,0 +1,287 @@
+"use client";
+import { CalendarClock, MoreHorizontal, Package, Pencil, Plus, Power, PowerOff, Trash2, UserX, Users, Wallet } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { SubscriberForm } from "@/components/subscribers/subscriber-form";
+import { SubscriberStatusBadge } from "@/components/subscribers/subscriber-status";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Avatar, EmptyState, PageHeader, Table, Td, Th, rowClass } from "@/components/ui/misc";
+import { useToast } from "@/components/ui/toast";
+import { FilterBar, FilterSelect, Pagination, SearchBox, Tabs } from "@/components/ui/url-controls";
+import { api, apiError } from "@/lib/api";
+import { formatDate, formatMoney } from "@/lib/format";
+import type { Paginated, PlanDTO, SubscriberDTO } from "@/types";
+
+type Counts = { active: number; suspended: number; inactive: number; total: number };
+
+export function SubscribersView({
+  data,
+  plans,
+  counts,
+  currency,
+  today,
+}: {
+  data: Paginated<SubscriberDTO>;
+  plans: PlanDTO[];
+  counts: Counts;
+  currency: string;
+  today: string;
+}) {
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<SubscriberDTO | null>(null);
+  const [deleting, setDeleting] = useState<SubscriberDTO | null>(null);
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const toast = useToast();
+
+  const setStatus = async (s: SubscriberDTO, status: SubscriberDTO["status"]) => {
+    try {
+      const { data: res } = await api.patch(`/subscribers/${s.id}/status`, { status });
+      toast.success(
+        status === "active"
+          ? `${s.name} activated${res.invoicesCreated ? ` · ${res.invoicesCreated} invoice created` : ""}`
+          : `${s.name} marked ${status}`,
+      );
+      router.refresh();
+    } catch (e) {
+      toast.error(apiError(e));
+    }
+  };
+
+  const remove = async () => {
+    if (!deleting) return;
+    setBusy(true);
+    try {
+      await api.delete(`/subscribers/${deleting.id}`);
+      toast.success("Subscriber deleted");
+      setDeleting(null);
+      router.refresh();
+    } catch (e) {
+      toast.error(apiError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const activePlans = plans.filter((p) => p.isActive);
+
+  return (
+    <>
+      <PageHeader
+        icon={<Users />}
+        title="Subscribers"
+        description="Customers connected to your network and the plans they pay for."
+        actions={
+          <Button onClick={() => setCreating(true)} disabled={activePlans.length === 0} title={activePlans.length === 0 ? "Create an active plan first" : undefined}>
+            <Plus className="h-4 w-4" /> Add subscriber
+          </Button>
+        }
+      />
+
+      <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <Tabs
+          param="status"
+          defaultValue=""
+          tabs={[
+            { value: "", label: "All", count: counts.total },
+            { value: "active", label: "Active", count: counts.active },
+            { value: "suspended", label: "Suspended", count: counts.suspended },
+            { value: "inactive", label: "Inactive", count: counts.inactive },
+          ]}
+        />
+        <FilterBar className="xl:w-auto">
+          <FilterSelect
+            param="plan"
+            allLabel="All plans"
+            icon={<Package />}
+            options={plans.map((p) => ({ value: p.id, label: p.name }))}
+          />
+          <SearchBox placeholder="Name, phone, ID, area…" className="sm:w-72" />
+        </FilterBar>
+      </div>
+
+      <Card className="overflow-hidden">
+
+        {data.items.length === 0 ? (
+          <EmptyState
+            icon={<Users />}
+            title={counts.total === 0 ? "No subscribers yet" : "No matches"}
+            description={
+              counts.total === 0
+                ? activePlans.length === 0
+                  ? "Create a plan first, then add your first subscriber."
+                  : "Add your first subscriber. Their first invoice is generated automatically."
+                : "Try a different search or filter."
+            }
+            action={
+              counts.total === 0 && activePlans.length === 0 ? (
+                <Link href="/plans">
+                  <Button variant="outline">Go to plans</Button>
+                </Link>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
+            <Table>
+              <thead>
+                <tr>
+                  <Th icon={<Users />}>Subscriber</Th>
+                  <Th icon={<Package />}>Plan</Th>
+                  <Th>Status</Th>
+                  <Th icon={<CalendarClock />}>Next bill</Th>
+                  <Th align="right" icon={<Wallet />}>
+                    Balance
+                  </Th>
+                  <Th className="w-12" />
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((s, i) => (
+                  <motion.tr
+                    key={s.id}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ delay: i * 0.02 }}
+                    className={rowClass}
+                  >
+                    <Td>
+                      <Link href={`/subscribers/${s.id}`} className="group/link flex items-center gap-3">
+                        <Avatar name={s.name} size={34} />
+                        <div className="min-w-0">
+                          <p className="truncate font-medium transition-colors group-hover/link:text-primary">{s.name}</p>
+                          <p className="truncate text-xs text-muted">
+                            {s.phone}
+                            {s.connectionId && ` · ${s.connectionId}`}
+                            {s.area && ` · ${s.area}`}
+                          </p>
+                        </div>
+                      </Link>
+                    </Td>
+                    <Td>
+                      <p className="font-medium">{s.plan?.name ?? "—"}</p>
+                      {s.plan && <p className="text-xs text-muted">{formatMoney(s.plan.price, currency)}/mo</p>}
+                    </Td>
+                    <Td>
+                      <SubscriberStatusBadge status={s.status} />
+                    </Td>
+                    <Td className="whitespace-nowrap text-xs">
+                      {s.status === "active" ? formatDate(s.nextBillingDate) : <span className="text-muted">Paused</span>}
+                      <p className="text-muted">Cycle day {s.anchorDay}</p>
+                    </Td>
+                    <Td className="text-right tabular-nums">
+                      {s.balance > 0 ? (
+                        <span className="font-semibold text-rose-600 dark:text-rose-400">{formatMoney(s.balance, currency)}</span>
+                      ) : (
+                        <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">Clear</span>
+                      )}
+                    </Td>
+                    <Td className="text-right">
+                      <RowMenu
+                        sub={s}
+                        onEdit={() => setEditing(s)}
+                        onDelete={() => setDeleting(s)}
+                        onStatus={(st) => setStatus(s, st)}
+                      />
+                    </Td>
+                  </motion.tr>
+                ))}
+              </tbody>
+            </Table>
+            <Pagination page={data.page} pages={data.pages} total={data.total} label="subscribers" />
+          </>
+        )}
+      </Card>
+
+      <SubscriberForm open={creating} onClose={() => setCreating(false)} plans={activePlans} today={today} />
+      <SubscriberForm open={!!editing} subscriber={editing} onClose={() => setEditing(null)} plans={plans} today={today} />
+      <ConfirmDialog
+        open={!!deleting}
+        onClose={() => setDeleting(null)}
+        onConfirm={remove}
+        loading={busy}
+        title="Delete subscriber?"
+        confirmLabel="Delete"
+        message={
+          <>
+            <span className="font-medium text-fg">{deleting?.name}</span> and their unpaid invoices will be permanently
+            deleted. Subscribers with payment history can&apos;t be deleted. Mark them inactive instead.
+          </>
+        }
+      />
+    </>
+  );
+}
+
+function RowMenu({
+  sub,
+  onEdit,
+  onDelete,
+  onStatus,
+}: {
+  sub: SubscriberDTO;
+  onEdit: () => void;
+  onDelete: () => void;
+  onStatus: (s: SubscriberDTO["status"]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const h = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, []);
+
+  const item =
+    "flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition-colors hover:bg-surface-2";
+  const act = (fn: () => void) => () => {
+    setOpen(false);
+    fn();
+  };
+
+  return (
+    <div ref={ref} className="relative inline-block">
+      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setOpen((o) => !o)} aria-label="Actions">
+        <MoreHorizontal className="h-4 w-4" />
+      </Button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: -4 }}
+            transition={{ duration: 0.12 }}
+            className="absolute right-0 top-9 z-20 w-48 origin-top-right rounded-2xl border border-border bg-surface p-1 text-fg shadow-lift"
+          >
+            <button className={item} onClick={act(onEdit)}>
+              <Pencil className="h-4 w-4 text-muted" /> Edit
+            </button>
+            {sub.status !== "active" && (
+              <button className={item} onClick={act(() => onStatus("active"))}>
+                <Power className="h-4 w-4 text-emerald-500" /> Activate
+              </button>
+            )}
+            {sub.status === "active" && (
+              <button className={item} onClick={act(() => onStatus("suspended"))}>
+                <PowerOff className="h-4 w-4 text-amber-500" /> Suspend
+              </button>
+            )}
+            {sub.status !== "inactive" && (
+              <button className={item} onClick={act(() => onStatus("inactive"))}>
+                <UserX className="h-4 w-4 text-muted" /> Mark inactive
+              </button>
+            )}
+            <div className="my-1 h-px bg-border" />
+            <button className={`${item} text-rose-600 dark:text-rose-400`} onClick={act(onDelete)}>
+              <Trash2 className="h-4 w-4" /> Delete
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

@@ -1,0 +1,112 @@
+import { Types, type QueryFilter } from "mongoose";
+import { connectDB } from "@/lib/db";
+import { isObjectId } from "@/lib/http";
+import { Invoice } from "@/models/Invoice";
+import { Subscriber, type SubscriberDoc } from "@/models/Subscriber";
+import type { InvoiceDTO, Paginated, SubscriberDTO } from "@/types";
+import { iso, toInvoiceDTO } from "@/server/queries/serialize";
+
+const PAGE_SIZE = 12;
+
+type LeanSub = SubscriberDoc & { _id: Types.ObjectId; createdAt?: Date };
+
+function toDTO(s: LeanSub, balance = 0): SubscriberDTO {
+  const plan = s.plan as unknown as { _id: unknown; name: string; price: number } | null;
+  return {
+    id: String(s._id),
+    name: s.name,
+    email: s.email ?? "",
+    phone: s.phone,
+    cnic: s.cnic ?? "",
+    address: s.address ?? "",
+    area: s.area ?? "",
+    connectionId: s.connectionId ?? "",
+    plan: plan && typeof plan === "object" && "name" in plan
+      ? { id: String(plan._id), name: plan.name, price: plan.price }
+      : null,
+    status: s.status as SubscriberDTO["status"],
+    startDate: iso(s.startDate),
+    anchorDay: s.anchorDay,
+    nextBillingDate: iso(s.nextBillingDate),
+    notes: s.notes ?? "",
+    balance,
+    createdAt: iso(s.createdAt),
+  };
+}
+
+async function balancesFor(ids: Types.ObjectId[]) {
+  if (!ids.length) return new Map<string, number>();
+  const rows = await Invoice.aggregate<{ _id: Types.ObjectId; balance: number }>([
+    { $match: { subscriber: { $in: ids }, status: { $in: ["unpaid", "partial"] } } },
+    { $group: { _id: "$subscriber", balance: { $sum: { $subtract: ["$amount", "$amountPaid"] } } } },
+  ]);
+  return new Map(rows.map((r) => [String(r._id), r.balance]));
+}
+
+export async function listSubscribers(params: {
+  q?: string;
+  status?: string;
+  plan?: string;
+  page?: number;
+}): Promise<Paginated<SubscriberDTO>> {
+  await connectDB();
+  const filter: QueryFilter<SubscriberDoc> = {};
+  if (params.status && ["active", "suspended", "inactive"].includes(params.status)) {
+    filter.status = params.status as SubscriberDoc["status"];
+  }
+  if (params.plan && isObjectId(params.plan)) filter.plan = new Types.ObjectId(params.plan);
+  if (params.q?.trim()) {
+    const rx = new RegExp(params.q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    filter.$or = [{ name: rx }, { phone: rx }, { email: rx }, { connectionId: rx }, { area: rx }, { cnic: rx }];
+  }
+  const page = Math.max(1, params.page ?? 1);
+  const [items, total] = await Promise.all([
+    Subscriber.find(filter)
+      .populate("plan", "name price")
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * PAGE_SIZE)
+      .limit(PAGE_SIZE)
+      .lean<LeanSub[]>(),
+    Subscriber.countDocuments(filter),
+  ]);
+  const balances = await balancesFor(items.map((i) => i._id));
+  return {
+    items: items.map((s) => toDTO(s, balances.get(String(s._id)) ?? 0)),
+    total,
+    page,
+    pageSize: PAGE_SIZE,
+    pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+  };
+}
+
+export async function getSubscriber(
+  id: string,
+): Promise<{ subscriber: SubscriberDTO; invoices: InvoiceDTO[]; totals: { billed: number; paid: number; balance: number } } | null> {
+  if (!isObjectId(id)) return null;
+  await connectDB();
+  const sub = await Subscriber.findById(id).populate("plan", "name price").lean<LeanSub>();
+  if (!sub) return null;
+  const invoices = await Invoice.find({ subscriber: sub._id }).sort({ periodStart: -1 }).lean();
+  const dtos = invoices.map((i) => toInvoiceDTO(i));
+  const live = dtos.filter((i) => i.status !== "void");
+  const totals = {
+    billed: live.reduce((a, i) => a + i.amount, 0),
+    paid: live.reduce((a, i) => a + i.amountPaid, 0),
+    balance: live.reduce((a, i) => a + i.balance, 0),
+  };
+  return { subscriber: toDTO(sub, totals.balance), invoices: dtos, totals };
+}
+
+export async function subscriberCounts() {
+  await connectDB();
+  const rows = await Subscriber.aggregate<{ _id: string; count: number }>([
+    { $group: { _id: "$status", count: { $sum: 1 } } },
+  ]);
+  const m = Object.fromEntries(rows.map((r) => [r._id, r.count])) as Record<string, number>;
+  return {
+    active: m.active ?? 0,
+    suspended: m.suspended ?? 0,
+    inactive: m.inactive ?? 0,
+    total: (m.active ?? 0) + (m.suspended ?? 0) + (m.inactive ?? 0),
+  };
+}

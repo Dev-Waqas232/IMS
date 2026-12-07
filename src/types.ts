@@ -1,0 +1,115 @@
+/** Plain, serialisable DTOs passed from server components to client components. */
+
+export type CompanyDTO = {
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  website: string;
+  logo: string;
+  currency: string;
+  dueDays: number;
+  warningDays: number;
+  invoicePrefix: string;
+  expenseCategories: string[];
+};
+
+export type PlanDTO = {
+  id: string;
+  name: string;
+  downloadMbps: number;
+  uploadMbps: number;
+  dataCapGB: number | null;
+  price: number;
+  description: string;
+  isActive: boolean;
+  subscriberCount: number;
+};
+
+export type SubscriberDTO = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  cnic: string;
+  address: string;
+  area: string;
+  connectionId: string;
+  plan: { id: string; name: string; price: number } | null;
+  status: "active" | "suspended" | "inactive";
+  startDate: string;
+  anchorDay: number;
+  nextBillingDate: string;
+  notes: string;
+  balance: number;
+  createdAt: string;
+};
+
+export type PaymentDTO = {
+  id: string;
+  amount: number;
+  method: string;
+  date: string;
+  reference: string;
+  note: string;
+};
+
+export type InvoiceDTO = {
+  id: string;
+  number: string;
+  subscriber: { id: string; name: string; phone: string } | null;
+  planName: string;
+  amount: number;
+  amountPaid: number;
+  balance: number;
+  periodStart: string;
+  periodEnd: string;
+  issueDate: string;
+  dueDate: string;
+  status: "unpaid" | "partial" | "paid" | "void";
+  payments: PaymentDTO[];
+  voidReason: string;
+};
+
+export type ExpenseDTO = {
+  id: string;
+  title: string;
+  category: string;
+  amount: number;
+  date: string;
+  vendor: string;
+  paymentMethod: string;
+  note: string;
+};
+
+export type CategoryDTO = {
+  name: string;
+  expenseCount: number;
+  total: number;
+  lastUsed: string | null;
+};
+
+export type AdminDTO = {
+  id: string;
+  name: string;
+  email: string;
+  avatar: string;
+  lastLoginAt: string | null;
+  createdAt: string;
+};
+
+export type Paginated<T> = {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pages: number;
+};
+
+export type MonthPoint = {
+  month: string; // YYYY-MM
+  billed: number;
+  collected: number;
+  expenses: number;
+  profit: number;
+};

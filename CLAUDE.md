@@ -1,0 +1,85 @@
+# CLAUDE.md
+
+ISP management system (single company, admin-only). Full plan and business rules: `plan.md`.
+
+## Commands (pnpm only — never npm/yarn)
+
+- `pnpm dev` — dev server
+- `pnpm build` / `pnpm start`
+- `pnpm lint`
+- `pnpm seed` — create company + first admin from `SEED_*` env vars (`pnpm seed --demo` adds sample data)
+- `pnpm clear-data --confirm` — delete all plans, subscribers, invoices and expenses and reset the
+  invoice counter; admins and the company settings document (categories included) are kept
+- `pnpm reset-password <email> <newPassword>` — CLI password reset
+
+Env: copy `.env.example` → `.env.local` (`MONGODB_URI`, `JWT_SECRET`, `CRON_SECRET`, `APP_TIMEZONE`, `SEED_*`).
+
+## Stack
+
+Next.js App Router (v16, uses `src/proxy.ts` not middleware) · TypeScript · Tailwind v4 · Framer Motion ·
+Axios · Mongoose · lucide-react · jose · bcryptjs · next-themes · zod.
+
+## Architecture rules
+
+- **Reads are server-side.** Server Components call functions in `src/server/queries/*` directly.
+  Do not fetch data in client components with `useEffect`.
+- **Mutations are client-side with axios** (`src/lib/api.ts`) to route handlers under `src/app/api/*`,
+  followed by `router.refresh()`. No server actions.
+- Every route handler (except `/api/auth/login`, `/api/auth/reset-password`, `/api/cron/billing`)
+  starts with `await requireAdmin()` from `src/lib/auth.ts`. Validate bodies with zod schemas
+  in `src/lib/validators.ts`.
+- Auth = JWT in httpOnly cookie `ims_token`; `src/proxy.ts` redirects unauthenticated page requests to `/login`.
+- `src/server/*` and `src/models/*` are server-only; never import them in `"use client"` files.
+- Always `await connectDB()` before model access.
+- Money: store as plain numbers in the company currency; format with `formatMoney()`.
+- Dates: billing dates are UTC midnight "date-only" values; "today" comes from `todayUTC()` in
+  `src/lib/dates.ts` (respects `APP_TIMEZONE`). Never use `new Date()` for billing math directly.
+- Expense categories are **owner-managed**: stored on the company document
+  (`Company.expenseCategories`, defaults from `DEFAULT_EXPENSE_CATEGORIES` in `models/Expense.ts`).
+  The **Categories page** (`/categories`) is where they are added, renamed and deleted;
+  `POST`/`PATCH`/`DELETE /api/categories` back it (PATCH renames and moves every expense that uses
+  the old name, DELETE is blocked while any expense uses it). The expense form can also add one
+  inline. `Expense.category` is a free-form string — never a schema enum.
+- Invoice display status (paid / pending / due soon / overdue / void) is derived by
+  `getInvoiceDisplayStatus()` in `src/lib/billing.ts` — never store it.
+- Billing cycles use clamped month addition with a remembered `anchorDay` (see `plan.md`).
+
+## Layout
+
+```
+src/
+  app/(auth)/        login, forgot-password, reset-password
+  app/(app)/         dashboard, subscribers, plans, billing, expenses, categories, revenue, settings
+  app/api/           route handlers (mutations, auth, cron)
+  components/ui/     reusable UI kit
+  components/        feature components (client)
+  lib/               db, auth, api (axios), billing, dates, format, validators
+  models/            Mongoose models
+  server/queries/    server-side read functions
+scripts/             seed.ts, reset-password.ts
+```
+
+## UI conventions
+
+- Icons: lucide-react only. No images other than base64 logo/avatar uploads.
+- Animations: Framer Motion for modals, page/section entrance, sidebar, lists. Keep them subtle (≤ 250ms).
+- Dark mode via `class` strategy; use the semantic color tokens defined in `globals.css`
+  (`bg-bg`, `bg-surface`, `bg-surface-2`, `bg-surface-3`, `text-fg`, `text-fg-soft`, `text-muted`,
+  `border-border`, `border-border-strong`, `text-primary`, `bg-primary-soft`, `text-accent`,
+  `bg-accent-soft`, `ring-ring`, `shadow-card`, `shadow-lift`) rather than raw grays.
+- Theme is **"Teal & Sand"**: warm paper neutrals, deep teal primary, copper accent. No blue, indigo
+  or violet anywhere — use `primary` (teal) or `accent` (copper) instead, and `rose-*` for danger.
+- Status badges: green = paid/active, `ink` (neutral) = pending, amber = due soon (≤3 days),
+  red = overdue/suspended, gray = void/inactive. Badge tones live in `components/ui/badge.tsx`.
+- Everything clickable is `cursor-pointer` (set globally in `globals.css`) and has a hover state.
+  Cards lift with `<Card hover>`; table rows use the shared `rowClass` from `components/ui/misc.tsx`.
+- **Controls are custom, never native**: `SelectMenu` (`ui/select-menu.tsx`) replaces `<select>`,
+  `DateField` / `MonthField` (`ui/date-picker.tsx`) replace `<input type="date"|"month">`.
+  Both are built on `usePop` / `PopPanel` (`ui/pop.tsx`), which handles outside-click, Escape and
+  flipping the panel above the trigger when space below is tight. Never wrap a popover in a
+  container with `overflow-hidden`.
+- Filters sit in a `FilterBar` (`ui/url-controls.tsx`): one bordered strip whose segments are
+  separated by hairlines, not gaps. `Tabs` renders its own segmented container with an animated pill.
+  Every list page uses this same pair — tabs on the left, filter strip on the right: subscribers,
+  billing, expenses, plans, categories and the revenue range picker. Filter state lives in the URL
+  (`useQueryUpdater`), so server components re-render with it.

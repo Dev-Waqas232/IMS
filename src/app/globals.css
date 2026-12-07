@@ -1,0 +1,188 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ────────────────────────────────────────────────────────────────
+   Theme: "Teal & Sand" — warm paper neutrals + deep teal primary,
+   copper as the secondary accent. No blue / violet anywhere.
+   ──────────────────────────────────────────────────────────────── */
+
+:root {
+  --bg: #f6f5f0;
+  --bg-grad: radial-gradient(1200px 600px at 100% -10%, rgba(14, 122, 107, 0.07), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(194, 112, 58, 0.06), transparent 60%);
+  --surface: #ffffff;
+  --surface-2: #f0efe8;
+  --surface-3: #e8e6dc;
+  --border: #e2e0d5;
+  --border-strong: #cfccbe;
+  --fg: #1a2321;
+  --fg-soft: #3c4846;
+  --muted: #6c7873;
+
+  --primary: #0e7a6b;
+  --primary-hover: #0b6459;
+  --primary-soft: #dcf0ea;
+  --primary-fg: #ffffff;
+
+  --accent: #c2703a;
+  --accent-soft: #fbe9dd;
+
+  --ring: rgba(14, 122, 107, 0.26);
+  --shadow: 0 1px 2px rgba(26, 35, 33, 0.04), 0 2px 10px rgba(26, 35, 33, 0.04);
+  --shadow-lift: 0 2px 4px rgba(26, 35, 33, 0.05), 0 14px 30px -12px rgba(26, 35, 33, 0.18);
+  --overlay: rgba(26, 35, 33, 0.38);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0e1211;
+  --bg-grad: radial-gradient(1200px 600px at 100% -10%, rgba(47, 191, 166, 0.09), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(224, 139, 82, 0.06), transparent 60%);
+  --surface: #161b1a;
+  --surface-2: #1d2423;
+  --surface-3: #263030;
+  --border: #2a3331;
+  --border-strong: #3a4745;
+  --fg: #e7ede9;
+  --fg-soft: #c6d1cd;
+  --muted: #8b9a94;
+
+  --primary: #2fbfa6;
+  --primary-hover: #4ed4bb;
+  --primary-soft: rgba(47, 191, 166, 0.14);
+  --primary-fg: #06201c;
+
+  --accent: #e08b52;
+  --accent-soft: rgba(224, 139, 82, 0.14);
+
+  --ring: rgba(47, 191, 166, 0.32);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 10px rgba(0, 0, 0, 0.28);
+  --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.45), 0 18px 34px -14px rgba(0, 0, 0, 0.6);
+  --overlay: rgba(5, 8, 7, 0.6);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-soft: var(--fg-soft);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-fg: var(--primary-fg);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-ring: var(--ring);
+  --shadow-card: var(--shadow);
+  --shadow-lift: var(--shadow-lift);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+body {
+  font-family: var(--font-sans);
+  background-image: var(--bg-grad);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  border-color: var(--border);
+}
+
+::selection {
+  background: var(--primary-soft);
+  color: var(--fg);
+}
+
+/* Anything clickable gets a pointer; anything disabled says so. */
+button,
+summary,
+label[for],
+select,
+[role="button"],
+[role="tab"],
+[role="option"],
+a[href] {
+  cursor: pointer;
+}
+button:disabled,
+select:disabled,
+input:disabled,
+textarea:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"],
+input[type="color"],
+input[type="file"] {
+  cursor: pointer;
+  accent-color: var(--primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Hide native pickers — the app ships its own date/month popovers. */
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.scrollbar-thin::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
+/* Soft sheen used on stat cards and plan cards. */
+.sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.5), transparent 42%);
+}
+.dark .sheen::after {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.07), transparent 42%);
+}
+.sheen:hover::after {
+  opacity: 1;
+}

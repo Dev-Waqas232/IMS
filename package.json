@@ -11,7 +11,8 @@
     "seed": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed.ts",
     "clear-data": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/clear-data.ts",
     "fix-due-dates": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/fix-due-dates.ts",
-    "reset-password": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/reset-password.ts"
+    "reset-password": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/reset-password.ts",
+    "create-admin": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/create-admin.ts"
   },
   "dependencies": {
     "axios": "^1.22.0",

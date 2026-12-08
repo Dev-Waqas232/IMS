@@ -62,6 +62,14 @@ export async function billSubscriber(subscriberId: string | Types.ObjectId, toda
   return created;
 }
 
+/** The parts of an invoice document activateSubscriber needs to re-date it. */
+type InvoiceDocLike = {
+  _id: Types.ObjectId;
+  periodStart: Date;
+  periodEnd: Date;
+  save: () => Promise<unknown>;
+};
+
 type CreditMeta = {
   amount: number;
   date?: Date;
@@ -185,7 +193,103 @@ export async function returnCredit(
   return { credit: sub.credit };
 }
 
-/** Bills every active subscriber whose cycle has started. Used by the daily cron. */
+/**
+ * Reconnects a subscriber and starts a fresh period from `today`.
+ *
+ * This is the "activate now, pay later" case: the customer's period lapsed, they
+ * ring up on the 8th and ask to be switched back on. Service restarts that day,
+ * so the billing day moves to the 8th permanently and the period they are being
+ * given runs 8th → 8th. The invoice keeps its original issueDate/dueDate, so an
+ * unpaid one stays overdue — reconnecting is not forgiving the debt.
+ *
+ * Which invoice gets re-dated:
+ *  - `opts.invoice` when the caller has one in hand (the payment route passes the
+ *    invoice that was just settled);
+ *  - otherwise the newest still-open invoice, i.e. the one covering the period
+ *    that lapsed. Older arrears are left alone — that service was really used.
+ *  - with no invoice at all, a lapsed schedule is pulled to today so billing
+ *    issues one invoice for the new period; a period already paid for and still
+ *    running is left untouched, so nobody gets free days for being suspended.
+ */
+export async function activateSubscriber(
+  subscriberId: string | Types.ObjectId,
+  today = todayUTC(),
+  opts: { invoice?: InvoiceDocLike } = {},
+) {
+  await connectDB();
+  const sub = await Subscriber.findById(subscriberId);
+  if (!sub) return null;
+
+  const anchorDay = today.getUTCDate();
+  const periodEnd = addMonthsAnchored(today, 1, anchorDay);
+  const target =
+    opts.invoice ??
+    (await Invoice.findOne({
+      subscriber: sub._id,
+      status: { $in: ["unpaid", "partial"] },
+    }).sort({ periodStart: -1 }));
+
+  let rolled = false;
+  if (target) {
+    if (target.periodStart.getTime() === today.getTime()) {
+      rolled = true; // already starts today
+    } else {
+      // The unique index on subscriber+periodStart would reject a collision.
+      const clash = await Invoice.exists({
+        subscriber: sub._id,
+        periodStart: today,
+        _id: { $ne: target._id },
+      });
+      if (!clash) {
+        target.periodStart = today;
+        target.periodEnd = periodEnd;
+        await target.save();
+        rolled = true;
+      }
+    }
+    if (rolled) {
+      sub.anchorDay = anchorDay;
+      sub.nextBillingDate = periodEnd;
+    }
+  } else if (sub.nextBillingDate.getTime() <= today.getTime()) {
+    sub.anchorDay = anchorDay;
+    sub.nextBillingDate = today;
+    rolled = true;
+  }
+
+  sub.status = "active";
+  await sub.save();
+  const invoicesCreated = await billSubscriber(sub._id, today);
+  return {
+    rolled,
+    invoicesCreated,
+    anchorDay: sub.anchorDay,
+    periodStart: rolled ? today : null,
+    nextBillingDate: sub.nextBillingDate,
+  };
+}
+
+/**
+ * Cuts off active subscribers whose invoice is due and unpaid. There is no grace
+ * period, so this bites on the billing day itself: the cron issues the invoice,
+ * spends any credit on it, and whoever is still short loses service that morning.
+ */
+export async function suspendUnpaid(today = todayUTC()) {
+  await connectDB();
+  const rows = await Invoice.aggregate<{ _id: Types.ObjectId }>([
+    { $match: { status: { $in: ["unpaid", "partial"] }, dueDate: { $lte: today } } },
+    { $group: { _id: "$subscriber" } },
+  ]);
+  const ids = rows.map((r) => r._id);
+  if (!ids.length) return 0;
+  const res = await Subscriber.updateMany(
+    { _id: { $in: ids }, status: "active" },
+    { $set: { status: "suspended" } },
+  );
+  return res.modifiedCount ?? 0;
+}
+
+/** Bills every active subscriber whose cycle has started, then cuts off whoever is unpaid. Used by the daily cron. */
 export async function runBilling(today = todayUTC()) {
   await connectDB();
   const due = await Subscriber.find(
@@ -201,12 +305,22 @@ export async function runBilling(today = todayUTC()) {
       errors.push(`${s._id}: ${(e as Error).message}`);
     }
   }
-  return { date: today.toISOString().slice(0, 10), subscribersChecked: due.length, invoicesCreated: invoices, errors };
+  // Runs after billing so today's invoice (and any credit applied to it) counts.
+  const suspended = await suspendUnpaid(today);
+  return {
+    date: today.toISOString().slice(0, 10),
+    subscribersChecked: due.length,
+    invoicesCreated: invoices,
+    suspended,
+    errors,
+  };
 }
 
 /**
- * When a subscriber is re-activated, skip cycles missed while suspended:
- * move nextBillingDate forward to the start of the cycle that contains today.
+ * Moves a billing date forward to the start of the cycle that contains `today`,
+ * skipping cycles that were never served. Used for back-dated subscriber starts,
+ * so creating a customer with a start date months ago does not bill every month
+ * in between.
  */
 export function resumeBillingDate(nextBillingDate: Date, anchorDay: number, today = todayUTC()) {
   let d = nextBillingDate;

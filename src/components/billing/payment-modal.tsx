@@ -47,15 +47,15 @@ function PaymentForm({ invoice, currency, today, onClose }: { invoice: InvoiceDT
     setLoading(true);
     try {
       const { data } = await api.post(`/invoices/${invoice.id}/payments`, { amount: Number(amount), method, date, reference, note });
-      toast.success(
+      const base =
         data.excess > 0
           ? `Payment recorded · ${formatMoney(data.excess, currency)} kept as credit${
               data.invoicesSettled ? ` · ${data.invoicesSettled} more invoice${data.invoicesSettled === 1 ? "" : "s"} settled` : ""
             }`
           : data.status === "paid"
             ? "Invoice fully paid"
-            : "Partial payment recorded",
-      );
+            : "Partial payment recorded";
+      toast.success(data.reactivated ? `${base} · service reactivated, new period started` : base);
       onClose();
       router.refresh();
     } catch (err) {

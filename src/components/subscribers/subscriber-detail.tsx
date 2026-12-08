@@ -45,8 +45,14 @@ export function SubscriberDetail({
   const setStatus = async (status: SubscriberDTO["status"]) => {
     setBusy(true);
     try {
-      await api.patch(`/subscribers/${s.id}/status`, { status });
-      toast.success(status === "active" ? "Subscriber activated" : `Subscriber ${status}`);
+      const { data: res } = await api.patch(`/subscribers/${s.id}/status`, { status });
+      toast.success(
+        status === "active"
+          ? res.rolled
+            ? `Service activated · period runs to ${formatDate(res.nextBillingDate)}`
+            : "Subscriber activated"
+          : `Subscriber ${status}`,
+      );
       router.refresh();
     } catch (e) {
       toast.error(apiError(e));
@@ -77,13 +83,18 @@ export function SubscriberDetail({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <a href={`tel:${s.phone}`}>
+            <Button variant="outline">
+              <Phone className="h-4 w-4" /> Call
+            </Button>
+          </a>
           {s.status === "active" ? (
             <Button variant="outline" onClick={() => setStatus("suspended")} loading={busy}>
               <PowerOff className="h-4 w-4" /> Suspend
             </Button>
           ) : (
             <Button variant="outline" onClick={() => setStatus("active")} loading={busy}>
-              <Power className="h-4 w-4" /> Activate
+              <Power className="h-4 w-4" /> Activate service
             </Button>
           )}
           <Button variant="outline" onClick={() => setCrediting(true)}>

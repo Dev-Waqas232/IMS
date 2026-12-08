@@ -79,7 +79,10 @@ export async function listSubscribers(params: {
   const [items, total] = await Promise.all([
     Subscriber.find(filter)
       .populate("plan", "name price")
-      .sort({ createdAt: -1 })
+      // Alphabetical, case- and accent-insensitive (strength 1), so "ahmed" and
+      // "Ahmed" sort together instead of uppercase-first byte order.
+      .collation({ locale: "en", strength: 1 })
+      .sort({ name: 1 })
       .skip((page - 1) * PAGE_SIZE)
       .limit(PAGE_SIZE)
       .lean<LeanSub[]>(),

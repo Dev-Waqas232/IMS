@@ -4,7 +4,8 @@ import { toDateOnly } from "@/lib/dates";
 import { assertObjectId, handler, HttpError, ok, readJson } from "@/lib/http";
 import { paymentSchema } from "@/lib/validators";
 import { Invoice } from "@/models/Invoice";
-import { addCredit, settleStatus } from "@/server/billing";
+import { Subscriber } from "@/models/Subscriber";
+import { activateSubscriber, addCredit, settleStatus } from "@/server/billing";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -47,5 +48,28 @@ export const POST = handler<Ctx>(async (req, { params }) => {
     settled = res?.invoicesSettled ?? 0;
   }
 
-  return ok({ ok: true, status: invoice.status, applied, excess, credit, invoicesSettled: settled });
+  // A disconnected customer paying up is also asking to be switched back on, and
+  // their new period starts the day the money came in. Only a fully settled
+  // invoice does this — a part payment leaves them off.
+  let reactivated = false;
+  let newPeriodStart: Date | null = null;
+  if (invoice.status === "paid") {
+    const sub = await Subscriber.findById(invoice.subscriber, { status: 1 }).lean();
+    if (sub && sub.status === "suspended") {
+      const res = await activateSubscriber(invoice.subscriber, date, { invoice });
+      reactivated = true;
+      newPeriodStart = res?.periodStart ?? null;
+    }
+  }
+
+  return ok({
+    ok: true,
+    status: invoice.status,
+    applied,
+    excess,
+    credit,
+    invoicesSettled: settled,
+    reactivated,
+    newPeriodStart: newPeriodStart ? newPeriodStart.toISOString() : null,
+  });
 });

@@ -78,11 +78,10 @@ function CreditForm({
         reference,
         note,
       });
-      toast.success(
-        data.invoicesSettled
-          ? `Credit added · ${data.invoicesSettled} invoice${data.invoicesSettled === 1 ? "" : "s"} settled`
-          : "Credit added",
-      );
+      const base = data.invoicesSettled
+        ? `Credit added · ${data.invoicesSettled} invoice${data.invoicesSettled === 1 ? "" : "s"} settled`
+        : "Credit added";
+      toast.success(data.reactivated ? `${base} · service reactivated` : base);
       onClose();
       router.refresh();
     } catch (err) {

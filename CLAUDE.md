@@ -13,6 +13,8 @@ ISP management system (single company, admin-only). Full plan and business rules
 - `pnpm fix-due-dates --confirm` — one-off backfill: resets `dueDate` to `issueDate` on invoices
   written before the grace period was removed (already run; idempotent)
 - `pnpm reset-password <email> <newPassword>` — CLI password reset
+- `pnpm create-admin <email> <password> [name]` — add another admin to the existing company
+  (credentials are arguments, never stored in the repo; refuses if the email is taken)
 
 Env: copy `.env.example` → `.env.local` (`MONGODB_URI`, `JWT_SECRET`, `CRON_SECRET`, `APP_TIMEZONE`, `SEED_*`).
 
@@ -50,6 +52,18 @@ Axios · Mongoose · lucide-react · jose · bcryptjs · next-themes · zod.
   takes an advance when nothing is open. Deleting a `credit` payment calls `returnCredit()`, which
   puts the money back on `Subscriber.credit` with a `returned` ledger row and does **not** re-apply
   it. Never create an invoice ahead of its billing cycle.
+- **Service follows payment.** The daily cron bills first, then `suspendUnpaid()`
+  (`src/server/billing.ts`) suspends every **active** subscriber who has an unpaid or partial
+  invoice whose `dueDate` has arrived — with no grace period that is the billing day itself, so
+  credit-covered customers stay on and everyone else drops the same morning.
+  `activateSubscriber()` puts them back on and **restarts the period from that day**: `anchorDay`
+  becomes today's day-of-month, the newest open invoice is re-dated to `today → today + 1 month`
+  (its `issueDate`/`dueDate` are left alone, so an unpaid one stays overdue), and
+  `nextBillingDate` becomes the new period end. Older arrears invoices are never re-dated.
+  It runs from three places: `PATCH /api/subscribers/:id/status` → active (the "activate now,
+  pay later" button), and automatically when a payment or applied credit fully settles a
+  *suspended* subscriber's invoice — a partial payment leaves them off. A subscriber whose
+  period is paid for and still running keeps their schedule when reactivated.
 - Invoice display status (paid / pending / due soon / overdue / void) is derived by
   `getInvoiceDisplayStatus()` in `src/lib/billing.ts` — never store it.
 - **No grace period**: `dueDate` always equals `issueDate` (the subscriber's billing day). There is

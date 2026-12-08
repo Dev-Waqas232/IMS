@@ -1,5 +1,5 @@
 "use client";
-import { Banknote, CalendarClock, MoreHorizontal, Package, Pencil, Plus, Power, PowerOff, Trash2, UserX, Users, Wallet, WalletCards } from "lucide-react";
+import { Banknote, CalendarClock, MoreHorizontal, Package, Pencil, Phone, Plus, Power, PowerOff, Trash2, UserX, Users, Wallet, WalletCards } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -15,6 +15,7 @@ import { Avatar, EmptyState, PageHeader, Table, Td, Th, rowClass } from "@/compo
 import { useToast } from "@/components/ui/toast";
 import { FilterBar, FilterSelect, Pagination, SearchBox, Tabs } from "@/components/ui/url-controls";
 import { api, apiError } from "@/lib/api";
+import { getInvoiceDisplayStatus } from "@/lib/billing";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { InvoiceDTO, Paginated, PlanDTO, SubscriberDTO } from "@/types";
 
@@ -47,7 +48,7 @@ export function SubscribersView({
       const { data: res } = await api.patch(`/subscribers/${s.id}/status`, { status });
       toast.success(
         status === "active"
-          ? `${s.name} activated${res.invoicesCreated ? ` · ${res.invoicesCreated} invoice created` : ""}`
+          ? `${s.name} activated${res.rolled ? ` · period runs to ${formatDate(res.nextBillingDate)}` : ""}`
           : `${s.name} marked ${status}`,
       );
       router.refresh();
@@ -72,6 +73,7 @@ export function SubscribersView({
   };
 
   const activePlans = plans.filter((p) => p.isActive);
+  const todayDate = new Date(today);
 
   return (
     <>
@@ -145,7 +147,13 @@ export function SubscribersView({
                 </tr>
               </thead>
               <tbody>
-                {data.items.map((s, i) => (
+                {data.items.map((s, i) => {
+                  // Overdue customers read red by name, matching their badge, so a
+                  // scan down the list shows who to chase without reading columns.
+                  const overdue =
+                    !!s.openInvoice &&
+                    getInvoiceDisplayStatus(s.openInvoice, todayDate).status === "overdue";
+                  return (
                   <motion.tr
                     key={s.id}
                     initial={{ opacity: 0 }}
@@ -157,7 +165,15 @@ export function SubscribersView({
                       <Link href={`/subscribers/${s.id}`} className="group/link flex items-center gap-3">
                         <Avatar name={s.name} size={34} />
                         <div className="min-w-0">
-                          <p className="truncate font-medium transition-colors group-hover/link:text-primary">{s.name}</p>
+                          <p
+                            className={
+                              overdue
+                                ? "truncate font-semibold text-rose-600 transition-colors group-hover/link:text-rose-700 dark:text-rose-400 dark:group-hover/link:text-rose-300"
+                                : "truncate font-medium transition-colors group-hover/link:text-primary"
+                            }
+                          >
+                            {s.name}
+                          </p>
                           <p className="truncate text-xs text-muted">
                             {s.phone}
                             {s.connectionId && ` · ${s.connectionId}`}
@@ -190,6 +206,7 @@ export function SubscribersView({
                         sub={s}
                         currency={currency}
                         onPay={s.openInvoice ? () => setPaying(s.openInvoice ?? null) : undefined}
+                        onActivate={s.status !== "active" ? () => setStatus(s, "active") : undefined}
                         onCredit={() => setCrediting(s)}
                         onEdit={() => setEditing(s)}
                         onDelete={() => setDeleting(s)}
@@ -197,7 +214,8 @@ export function SubscribersView({
                       />
                     </Td>
                   </motion.tr>
-                ))}
+                  );
+                })}
               </tbody>
             </Table>
             <Pagination page={data.page} pages={data.pages} total={data.total} label="subscribers" />
@@ -231,6 +249,7 @@ function RowMenu({
   sub,
   currency,
   onPay,
+  onActivate,
   onCredit,
   onEdit,
   onDelete,
@@ -239,6 +258,7 @@ function RowMenu({
   sub: SubscriberDTO;
   currency: string;
   onPay?: () => void;
+  onActivate?: () => void;
   onCredit: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -292,15 +312,28 @@ function RowMenu({
                 <WalletCards className="text-muted" /> Add credit
               </button>
             )}
+            {onActivate && (
+              <button
+                className="mt-1 flex w-full cursor-pointer items-center gap-2.5 rounded-xl bg-emerald-500/10 px-3 py-2.5 text-left transition-colors hover:brightness-95"
+                onClick={act(onActivate)}
+              >
+                <Power className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium leading-tight text-emerald-700 dark:text-emerald-400">
+                    Activate service
+                  </span>
+                  <span className="block text-[11px] leading-tight text-muted">New period starts today</span>
+                </span>
+              </button>
+            )}
+            <div className="my-1.5 h-px bg-border" />
+            <a className={item} href={`tel:${sub.phone}`} onClick={() => setOpen(false)}>
+              <Phone className="text-muted" /> Call {sub.phone}
+            </a>
             <div className="my-1.5 h-px bg-border" />
             <button className={item} onClick={act(onEdit)}>
               <Pencil className="text-muted" /> Edit
             </button>
-            {sub.status !== "active" && (
-              <button className={item} onClick={act(() => onStatus("active"))}>
-                <Power className="text-emerald-500" /> Activate
-              </button>
-            )}
             {sub.status === "active" && (
               <button className={item} onClick={act(() => onStatus("suspended"))}>
                 <PowerOff className="text-amber-500" /> Suspend

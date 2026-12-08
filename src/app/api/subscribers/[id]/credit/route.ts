@@ -3,8 +3,9 @@ import { connectDB } from "@/lib/db";
 import { toDateOnly } from "@/lib/dates";
 import { assertObjectId, handler, HttpError, ok, readJson } from "@/lib/http";
 import { creditSchema } from "@/lib/validators";
+import { Invoice } from "@/models/Invoice";
 import { Subscriber } from "@/models/Subscriber";
-import { addCredit } from "@/server/billing";
+import { activateSubscriber, addCredit } from "@/server/billing";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -15,16 +16,42 @@ export const POST = handler<Ctx>(async (req, { params }) => {
   assertObjectId(id);
   const data = creditSchema.parse(await readJson(req));
   await connectDB();
-  const exists = await Subscriber.exists({ _id: id });
-  if (!exists) throw new HttpError(404, "Subscriber not found");
+  const sub = await Subscriber.exists({ _id: id });
+  if (!sub) throw new HttpError(404, "Subscriber not found");
+
+  const date = toDateOnly(data.date);
+  // Remembered before the credit is spent, so we can tell whether this money is
+  // what cleared the lapsed period.
+  const lapsed = await Invoice.findOne({
+    subscriber: id,
+    status: { $in: ["unpaid", "partial"] },
+  })
+    .sort({ periodStart: -1 })
+    .select({ _id: 1 })
+    .lean();
 
   const res = await addCredit(id, {
     amount: data.amount,
-    date: toDateOnly(data.date),
+    date,
     method: data.method,
     reference: data.reference,
     note: data.note,
     adminId: admin.id,
   });
-  return ok({ ok: true, ...res }, 201);
+
+  // Credit that settles a disconnected customer's invoice reconnects them and
+  // starts the new period on the day the money arrived, exactly like a payment.
+  let reactivated = false;
+  if (lapsed) {
+    const [current, owner] = await Promise.all([
+      Invoice.findById(lapsed._id),
+      Subscriber.findById(id, { status: 1 }).lean(),
+    ]);
+    if (current?.status === "paid" && owner?.status === "suspended") {
+      await activateSubscriber(id, date, { invoice: current });
+      reactivated = true;
+    }
+  }
+
+  return ok({ ok: true, ...res, reactivated }, 201);
 });

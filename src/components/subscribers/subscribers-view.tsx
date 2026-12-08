@@ -15,7 +15,7 @@ import { Avatar, EmptyState, PageHeader, Table, Td, Th, rowClass } from "@/compo
 import { useToast } from "@/components/ui/toast";
 import { FilterBar, FilterSelect, Pagination, SearchBox, Tabs } from "@/components/ui/url-controls";
 import { api, apiError } from "@/lib/api";
-import { getInvoiceDisplayStatus } from "@/lib/billing";
+import { isPastCutoff } from "@/lib/billing";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { InvoiceDTO, Paginated, PlanDTO, SubscriberDTO } from "@/types";
 
@@ -148,11 +148,11 @@ export function SubscribersView({
               </thead>
               <tbody>
                 {data.items.map((s, i) => {
-                  // Overdue customers read red by name, matching their badge, so a
-                  // scan down the list shows who to chase without reading columns.
-                  const overdue =
-                    !!s.openInvoice &&
-                    getInvoiceDisplayStatus(s.openInvoice, todayDate).status === "overdue";
+                  // Red by name once the cutoff has arrived, so a scan down the
+                  // list shows who to chase without reading columns. Same rule
+                  // suspendUnpaid() cuts service off by, so the colour and the
+                  // disconnection can never disagree.
+                  const overdue = !!s.openInvoice && isPastCutoff(s.openInvoice, todayDate);
                   return (
                   <motion.tr
                     key={s.id}

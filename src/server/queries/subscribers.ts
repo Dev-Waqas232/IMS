@@ -1,6 +1,7 @@
 import { Types, type QueryFilter } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { isObjectId } from "@/lib/http";
+import { OPEN_INVOICE_STATUSES } from "@/lib/billing";
 import { Invoice } from "@/models/Invoice";
 import { Subscriber, type SubscriberDoc } from "@/models/Subscriber";
 import type { CreditEntryDTO, InvoiceDTO, Paginated, SubscriberDTO } from "@/types";
@@ -39,7 +40,7 @@ function toDTO(s: LeanSub, balance = 0, openInvoice: InvoiceDTO | null = null): 
 async function balancesFor(ids: Types.ObjectId[]) {
   if (!ids.length) return new Map<string, number>();
   const rows = await Invoice.aggregate<{ _id: Types.ObjectId; balance: number }>([
-    { $match: { subscriber: { $in: ids }, status: { $in: ["unpaid", "partial"] } } },
+    { $match: { subscriber: { $in: ids }, status: { $in: [...OPEN_INVOICE_STATUSES] } } },
     { $group: { _id: "$subscriber", balance: { $sum: { $subtract: ["$amount", "$amountPaid"] } } } },
   ]);
   return new Map(rows.map((r) => [String(r._id), r.balance]));
@@ -49,7 +50,7 @@ async function balancesFor(ids: Types.ObjectId[]) {
 async function openInvoicesFor(ids: Types.ObjectId[]) {
   const map = new Map<string, InvoiceDTO>();
   if (!ids.length) return map;
-  const rows = await Invoice.find({ subscriber: { $in: ids }, status: { $in: ["unpaid", "partial"] } })
+  const rows = await Invoice.find({ subscriber: { $in: ids }, status: { $in: [...OPEN_INVOICE_STATUSES] } })
     .sort({ periodStart: 1 })
     .lean();
   for (const r of rows) {

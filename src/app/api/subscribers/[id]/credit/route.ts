@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/db";
 import { toDateOnly } from "@/lib/dates";
 import { assertObjectId, handler, HttpError, ok, readJson } from "@/lib/http";
 import { creditSchema } from "@/lib/validators";
+import { OPEN_INVOICE_STATUSES } from "@/lib/billing";
 import { Invoice } from "@/models/Invoice";
 import { Subscriber } from "@/models/Subscriber";
 import { activateSubscriber, addCredit } from "@/server/billing";
@@ -24,7 +25,7 @@ export const POST = handler<Ctx>(async (req, { params }) => {
   // what cleared the lapsed period.
   const lapsed = await Invoice.findOne({
     subscriber: id,
-    status: { $in: ["unpaid", "partial"] },
+    status: { $in: [...OPEN_INVOICE_STATUSES] },
   })
     .sort({ periodStart: -1 })
     .select({ _id: 1 })

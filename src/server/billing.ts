@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { connectDB } from "@/lib/db";
+import { cutoffInvoiceFilter, OPEN_INVOICE_STATUSES } from "@/lib/billing";
 import { addMonthsAnchored, todayUTC } from "@/lib/dates";
 import { Company } from "@/models/Company";
 import { Invoice } from "@/models/Invoice";
@@ -95,7 +96,7 @@ export async function applyCreditToOpenInvoices(
 
   const open = await Invoice.find({
     subscriber: sub._id,
-    status: { $in: ["unpaid", "partial"] },
+    status: { $in: [...OPEN_INVOICE_STATUSES] },
   }).sort({ periodStart: 1 });
 
   let applied = 0;
@@ -226,7 +227,7 @@ export async function activateSubscriber(
     opts.invoice ??
     (await Invoice.findOne({
       subscriber: sub._id,
-      status: { $in: ["unpaid", "partial"] },
+      status: { $in: [...OPEN_INVOICE_STATUSES] },
     }).sort({ periodStart: -1 }));
 
   let rolled = false;
@@ -277,7 +278,7 @@ export async function activateSubscriber(
 export async function suspendUnpaid(today = todayUTC()) {
   await connectDB();
   const rows = await Invoice.aggregate<{ _id: Types.ObjectId }>([
-    { $match: { status: { $in: ["unpaid", "partial"] }, dueDate: { $lte: today } } },
+    { $match: cutoffInvoiceFilter(today) },
     { $group: { _id: "$subscriber" } },
   ]);
   const ids = rows.map((r) => r._id);

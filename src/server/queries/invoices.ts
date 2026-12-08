@@ -1,5 +1,6 @@
 import { type QueryFilter, Types } from "mongoose";
 import { connectDB } from "@/lib/db";
+import { OPEN_INVOICE_STATUSES } from "@/lib/billing";
 import { addDays, addMonths, startOfMonth, todayUTC } from "@/lib/dates";
 import { Invoice, type InvoiceDoc } from "@/models/Invoice";
 import { Subscriber } from "@/models/Subscriber";
@@ -8,7 +9,7 @@ import { getCompany } from "@/server/queries/company";
 import { toInvoiceDTO } from "@/server/queries/serialize";
 
 const PAGE_SIZE = 15;
-const OPEN: ("unpaid" | "partial")[] = ["unpaid", "partial"];
+const OPEN = [...OPEN_INVOICE_STATUSES];
 
 export const INVOICE_TABS = ["all", "outstanding", "pending", "due_soon", "overdue", "paid", "void"] as const;
 export type InvoiceTab = (typeof INVOICE_TABS)[number];

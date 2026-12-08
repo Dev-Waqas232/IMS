@@ -21,6 +21,40 @@ export function lastPaymentDate(payments: { date: string | Date }[]): string | n
   }, new Date(payments[0].date).toISOString());
 }
 
+/** Invoice statuses that still owe money. */
+export const OPEN_INVOICE_STATUSES = ["unpaid", "partial"] as const;
+
+export type CutoffInvoice = {
+  status: InvoiceStoredStatus;
+  dueDate: Date | string;
+  amount: number;
+  amountPaid: number;
+};
+
+/**
+ * The one cutoff rule in the system: an invoice's due date has arrived and it
+ * still owes money. There is no grace period, so this is true from the billing
+ * day itself.
+ *
+ * Everything that reacts to a lapsed payment reads from here — `suspendUnpaid()`
+ * cuts service off, and the subscriber list paints the name red — so service and
+ * the UI can never disagree about who has lapsed.
+ */
+export function isPastCutoff(inv: CutoffInvoice, today: Date): boolean {
+  if (inv.status === "void" || inv.status === "paid") return false;
+  if (inv.amountPaid >= inv.amount) return false;
+  return diffDays(today, new Date(inv.dueDate)) <= 0;
+}
+
+/**
+ * `isPastCutoff` as a Mongo filter, for the queries that cannot run JavaScript
+ * per document. Kept beside the predicate, and tested against it, so the two
+ * stay in step.
+ */
+export function cutoffInvoiceFilter(today: Date) {
+  return { status: { $in: [...OPEN_INVOICE_STATUSES] }, dueDate: { $lte: today } };
+}
+
 export function getInvoiceDisplayStatus(
   inv: { status: InvoiceStoredStatus; dueDate: Date | string; amount: number; amountPaid: number },
   today: Date,

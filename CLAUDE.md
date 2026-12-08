@@ -7,6 +7,10 @@ ISP management system (single company, admin-only). Full plan and business rules
 - `pnpm dev` — dev server
 - `pnpm build` / `pnpm start`
 - `pnpm lint`
+- `pnpm test` — node:test via tsx. `tests/unit/*` are pure-logic suites; `tests/integration/*`
+  run the real billing service against a throwaway in-memory MongoDB (`mongodb-memory-server`,
+  which downloads a mongod binary on first run). **Never point tests at a real database.**
+  Backend and billing logic changes come with tests.
 - `pnpm seed` — create company + first admin from `SEED_*` env vars (`pnpm seed --demo` adds sample data)
 - `pnpm clear-data --confirm` — delete all plans, subscribers, invoices and expenses and reset the
   invoice counter; admins and the company settings document (categories included) are kept
@@ -52,9 +56,13 @@ Axios · Mongoose · lucide-react · jose · bcryptjs · next-themes · zod.
   takes an advance when nothing is open. Deleting a `credit` payment calls `returnCredit()`, which
   puts the money back on `Subscriber.credit` with a `returned` ledger row and does **not** re-apply
   it. Never create an invoice ahead of its billing cycle.
+- **One cutoff rule.** `isPastCutoff()` in `src/lib/billing.ts` — due date reached and money still
+  owed — is the single definition of a lapsed payment, with `cutoffInvoiceFilter()` as its Mongo
+  twin for queries that cannot run JS per document. Service (`suspendUnpaid()`) and the UI (red
+  subscriber names) both read from it, so they can never disagree about who has lapsed. Open
+  statuses come from `OPEN_INVOICE_STATUSES`, never a literal `["unpaid", "partial"]`.
 - **Service follows payment.** The daily cron bills first, then `suspendUnpaid()`
-  (`src/server/billing.ts`) suspends every **active** subscriber who has an unpaid or partial
-  invoice whose `dueDate` has arrived — with no grace period that is the billing day itself, so
+  (`src/server/billing.ts`) suspends every **active** subscriber who is past cutoff — with no grace period that is the billing day itself, so
   credit-covered customers stay on and everyone else drops the same morning.
   `activateSubscriber()` puts them back on and **restarts the period from that day**: `anchorDay`
   becomes today's day-of-month, the newest open invoice is re-dated to `today → today + 1 month`

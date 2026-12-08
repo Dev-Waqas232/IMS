@@ -1,9 +1,11 @@
 "use client";
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, CalendarClock, FileText, Hash, Mail, MapPin, Pencil, Phone, Power, PowerOff, Receipt, Wallet, WalletCards, IdCard } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Banknote, CalendarClock, FileText, Hash, Mail, MapPin, Pencil, Phone, Plus, Power, PowerOff, Receipt, Wallet, WalletCards, Wrench, IdCard } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { InvoiceTable } from "@/components/billing/invoice-table";
+import { ChargeForm } from "@/components/charges/charge-form";
+import { ChargePaymentModal } from "@/components/charges/charge-payment-modal";
 import { AddCreditModal } from "@/components/subscribers/add-credit-modal";
 import { SubscriberForm } from "@/components/subscribers/subscriber-form";
 import { SubscriberStatusBadge } from "@/components/subscribers/subscriber-status";
@@ -15,24 +17,28 @@ import { useToast } from "@/components/ui/toast";
 import { api, apiError } from "@/lib/api";
 import { PAYMENT_METHOD_LABELS } from "@/lib/billing";
 import { formatDate, formatMoney } from "@/lib/format";
-import type { CreditEntryDTO, InvoiceDTO, PlanDTO, SubscriberDTO } from "@/types";
+import type { ChargeDTO, CreditEntryDTO, InvoiceDTO, PlanDTO, SubscriberDTO } from "@/types";
 
 export function SubscriberDetail({
   subscriber: s,
   invoices,
   creditEntries,
+  charges,
   totals,
   plans,
   currency,
+  categories,
   warningDays,
   today,
 }: {
   subscriber: SubscriberDTO;
   invoices: InvoiceDTO[];
   creditEntries: CreditEntryDTO[];
-  totals: { billed: number; paid: number; balance: number };
+  charges: ChargeDTO[];
+  totals: { billed: number; paid: number; balance: number; charges: number };
   plans: PlanDTO[];
   currency: string;
+  categories: string[];
   warningDays: number;
   today: string;
 }) {
@@ -40,6 +46,8 @@ export function SubscriberDetail({
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [crediting, setCrediting] = useState(false);
+  const [addingCharge, setAddingCharge] = useState(false);
+  const [payingCharge, setPayingCharge] = useState<ChargeDTO | null>(null);
   const [busy, setBusy] = useState(false);
 
   const setStatus = async (status: SubscriberDTO["status"]) => {
@@ -111,7 +119,13 @@ export function SubscriberDetail({
           index={0}
           label="Outstanding balance"
           value={formatMoney(totals.balance, currency)}
-          sub={s.credit > 0 ? `${formatMoney(s.credit, currency)} credit in hand` : undefined}
+          sub={
+            totals.charges > 0
+              ? `${formatMoney(totals.charges, currency)} of it one-off charges`
+              : s.credit > 0
+                ? `${formatMoney(s.credit, currency)} credit in hand`
+                : undefined
+          }
           icon={<Wallet />}
           accent={totals.balance > 0 ? "red" : s.credit > 0 ? "primary" : "green"}
         />
@@ -190,11 +204,73 @@ export function SubscriberDetail({
         </Card>
 
         <Card className="lg:col-span-2">
+          <CardHeader
+            title="Charges"
+            description="Routers, cable, installation work — separate from the monthly bill"
+            action={
+              <Button variant="outline" size="sm" onClick={() => setAddingCharge(true)}>
+                <Plus className="h-4 w-4" /> Add charge
+              </Button>
+            }
+          />
+          {charges.length === 0 ? (
+            <EmptyState
+              icon={<Wrench />}
+              title="No charges"
+              description="Bill them for hardware or an installation job, paid on the spot or alongside their monthly bill."
+            />
+          ) : (
+            <ul className="divide-y divide-border">
+              {charges.map((c) => (
+                <li key={c.id} className="flex items-center gap-3 px-5 py-3">
+                  <span
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                      c.balance > 0 ? "bg-rose-500/10 text-rose-600 dark:text-rose-400" : "bg-surface-2 text-muted"
+                    }`}
+                  >
+                    <Wrench className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-fg">{c.title}</span>
+                    <span className="block text-xs text-muted">
+                      {formatDate(c.date)} · {formatMoney(c.amountPaid, currency)} of{" "}
+                      {formatMoney(c.amount, currency)} paid
+                      {c.status === "void" && " · void"}
+                    </span>
+                  </span>
+                  {c.balance > 0 ? (
+                    <>
+                      <span className="shrink-0 text-sm font-semibold tabular-nums text-rose-600 dark:text-rose-400">
+                        {formatMoney(c.balance, currency)}
+                      </span>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => setPayingCharge(c)} title="Record payment">
+                        <Banknote className="h-4 w-4 text-primary" />
+                      </Button>
+                    </>
+                  ) : (
+                    <span className="shrink-0 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                      {c.status === "void" ? "Void" : "Clear"}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="lg:col-span-2">
           <CardHeader title="Invoices" description={`${invoices.length} invoice${invoices.length === 1 ? "" : "s"}`} />
           {invoices.length === 0 ? (
             <EmptyState icon={<Receipt />} title="No invoices yet" description="Invoices appear here when a billing cycle starts." />
           ) : (
-            <InvoiceTable invoices={withSub} currency={currency} today={today} warningDays={warningDays} showSubscriber={false} />
+            <InvoiceTable
+              invoices={withSub}
+              currency={currency}
+              today={today}
+              warningDays={warningDays}
+              showSubscriber={false}
+              chargesBySubscriber={{ [s.id]: charges.filter((c) => c.balance > 0) }}
+            />
           )}
         </Card>
       </div>
@@ -205,6 +281,16 @@ export function SubscriberDetail({
         today={today}
         onClose={() => setCrediting(false)}
       />
+      <ChargeForm
+        open={addingCharge}
+        subscribers={[s]}
+        defaultSubscriber={s.id}
+        categories={categories}
+        currency={currency}
+        today={today}
+        onClose={() => setAddingCharge(false)}
+      />
+      <ChargePaymentModal charge={payingCharge} currency={currency} today={today} onClose={() => setPayingCharge(null)} />
       <SubscriberForm open={editing} subscriber={s} onClose={() => setEditing(false)} plans={plans} today={today} />
     </>
   );

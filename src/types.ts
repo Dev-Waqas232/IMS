@@ -43,6 +43,10 @@ export type SubscriberDTO = {
   balance: number;
   /** Money held in advance, applied automatically to the next invoices. */
   credit: number;
+  /** Still owed on one-off charges (hardware, labour). Included in `balance`. */
+  chargeBalance: number;
+  /** Open charges, so a payment screen can offer them as a destination. */
+  openCharges: ChargeDTO[];
   /** Oldest unpaid/partial invoice, so lists can offer "Record payment" directly. */
   openInvoice?: InvoiceDTO | null;
   createdAt: string;
@@ -85,6 +89,22 @@ export type InvoiceDTO = {
   voidReason: string;
 };
 
+export type ChargeDTO = {
+  id: string;
+  subscriber: { id: string; name: string; phone: string } | null;
+  title: string;
+  note: string;
+  amount: number;
+  amountPaid: number;
+  balance: number;
+  date: string;
+  status: "unpaid" | "partial" | "paid" | "void";
+  payments: PaymentDTO[];
+  costAmount: number;
+  voidReason: string;
+  createdAt: string;
+};
+
 export type ExpenseDTO = {
   id: string;
   title: string;
@@ -125,5 +145,7 @@ export type MonthPoint = {
   billed: number;
   collected: number;
   expenses: number;
+  /** Collected on one-off customer charges (hardware, labour). */
+  charges: number;
   profit: number;
 };

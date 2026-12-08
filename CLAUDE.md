@@ -72,6 +72,18 @@ Axios · Mongoose · lucide-react · jose · bcryptjs · next-themes · zod.
   pay later" button), and automatically when a payment or applied credit fully settles a
   *suspended* subscriber's invoice — a partial payment leaves them off. A subscriber whose
   period is paid for and still running keeps their schedule when reactivated.
+- **Customer charges are not company expenses.** A one-off thing a customer owes for (router,
+  cable, an installation job) is a `Charge` (`models/Charge.ts`) with its own payments and balance.
+  It is deliberately never folded into `Invoice.amount`, so the billing cycle, the cutoff rule and
+  the period maths are untouched, and **an unpaid charge never disconnects anybody** — service
+  follows the monthly invoice only. `Expense` stays what the company itself spends; a charge's
+  optional "cost to us" writes one through `recordChargeCost()`.
+  A subscriber's outstanding = open invoices + open charges (`chargeBalancesFor()`).
+  Money beyond an invoice's balance is pointed at charges explicitly: the payment modal lists the
+  customer's open charges, `capAllocations()` (`lib/billing.ts`) shares the extra out in the order
+  picked, and whatever is left over becomes credit as before. `/charges` is the list page;
+  charges can also be raised and paid from the subscriber page. Charge payments show in the revenue
+  series as their own `charges` figure, separate from subscription income.
 - Invoice display status (paid / pending / due soon / overdue / void) is derived by
   `getInvoiceDisplayStatus()` in `src/lib/billing.ts` — never store it.
 - **No grace period**: `dueDate` always equals `issueDate` (the subscriber's billing day). There is

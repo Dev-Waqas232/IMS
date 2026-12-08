@@ -49,6 +49,48 @@ export const paymentSchema = z.object({
   date: dateStr,
   reference: optStr,
   note: optStr,
+  /**
+   * Where money beyond this invoice's balance should go. Anything not allocated
+   * to a charge is kept as credit.
+   */
+  allocations: z
+    .array(
+      z.object({
+        charge: z.string().regex(/^[a-f\d]{24}$/i, "Invalid charge"),
+        amount: z.coerce.number().positive(),
+      }),
+    )
+    .optional()
+    .default([]),
+});
+
+const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
+
+/** A one-off thing a customer owes for: hardware, cable, an installation job. */
+export const chargeSchema = z.object({
+  subscriber: objectId,
+  title: z.string().trim().min(1, "Describe what this is for").max(160),
+  note: z.string().trim().max(2000).optional().default(""),
+  amount: z.coerce.number().positive("Amount must be greater than 0"),
+  date: dateStr,
+  /** Optional: what it cost us, written as a company expense at the same time. */
+  costAmount: z.coerce.number().min(0).optional().default(0),
+  costCategory: z.string().trim().max(60).optional().default(""),
+  /** Settled on the spot — records a payment for the full amount immediately. */
+  paidNow: z.boolean().optional().default(false),
+  paidMethod: z.enum(["cash", "bank", "card", "mobile_wallet", "other"]).default("cash"),
+});
+
+export const chargeUpdateSchema = chargeSchema
+  .omit({ subscriber: true, paidNow: true, paidMethod: true, costAmount: true, costCategory: true })
+  .partial();
+
+export const chargePaymentSchema = z.object({
+  amount: z.coerce.number().positive("Amount must be greater than 0"),
+  method: z.enum(["cash", "bank", "card", "mobile_wallet", "other"]).default("cash"),
+  date: dateStr,
+  reference: optStr,
+  note: optStr,
 });
 
 export const creditSchema = z.object({

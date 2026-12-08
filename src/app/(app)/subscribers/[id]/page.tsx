@@ -17,6 +17,7 @@ export default async function SubscriberPage({ params }: { params: Promise<{ id:
       {...data}
       plans={plans}
       currency={company.currency}
+      categories={company.expenseCategories}
       warningDays={company.warningDays}
       today={todayUTC().toISOString()}
     />

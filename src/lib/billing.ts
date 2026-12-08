@@ -96,6 +96,31 @@ export function getInvoiceDisplayStatus(
   };
 }
 
+export type ChargeAllocation = { charge: string; amount: number };
+
+/**
+ * Shares `extra` out over the charges an admin picked, in the order they picked
+ * them, never handing out more than there is. Whatever is left over is the
+ * amount that becomes credit.
+ *
+ * Shared by the payment modal (to preview the split) and the payment route (to
+ * apply it), so what the admin is shown is exactly what is recorded.
+ */
+export function capAllocations(
+  extra: number,
+  allocations: ChargeAllocation[],
+): { capped: ChargeAllocation[]; leftover: number } {
+  let spare = Math.max(0, extra);
+  const capped: ChargeAllocation[] = [];
+  for (const a of allocations) {
+    const take = Math.min(Math.max(a.amount, 0), spare);
+    if (take > 0) capped.push({ charge: a.charge, amount: take });
+    spare -= take;
+    if (spare <= 0) break;
+  }
+  return { capped, leftover: spare };
+}
+
 export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   cash: "Cash",
   bank: "Bank transfer",

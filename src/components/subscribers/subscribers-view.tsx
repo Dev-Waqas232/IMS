@@ -17,7 +17,7 @@ import { FilterBar, FilterSelect, Pagination, SearchBox, Tabs } from "@/componen
 import { api, apiError } from "@/lib/api";
 import { isPastCutoff } from "@/lib/billing";
 import { formatDate, formatMoney } from "@/lib/format";
-import type { InvoiceDTO, Paginated, PlanDTO, SubscriberDTO } from "@/types";
+import type { ChargeDTO, InvoiceDTO, Paginated, PlanDTO, SubscriberDTO } from "@/types";
 
 type Counts = { active: number; suspended: number; inactive: number; total: number };
 
@@ -38,6 +38,7 @@ export function SubscribersView({
   const [editing, setEditing] = useState<SubscriberDTO | null>(null);
   const [deleting, setDeleting] = useState<SubscriberDTO | null>(null);
   const [paying, setPaying] = useState<InvoiceDTO | null>(null);
+  const [payingCharges, setPayingCharges] = useState<ChargeDTO[]>([]);
   const [crediting, setCrediting] = useState<SubscriberDTO | null>(null);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
@@ -205,7 +206,14 @@ export function SubscribersView({
                       <RowMenu
                         sub={s}
                         currency={currency}
-                        onPay={s.openInvoice ? () => setPaying(s.openInvoice ?? null) : undefined}
+                        onPay={
+                          s.openInvoice
+                            ? () => {
+                                setPayingCharges(s.openCharges ?? []);
+                                setPaying(s.openInvoice ?? null);
+                              }
+                            : undefined
+                        }
                         onActivate={s.status !== "active" ? () => setStatus(s, "active") : undefined}
                         onCredit={() => setCrediting(s)}
                         onEdit={() => setEditing(s)}
@@ -223,7 +231,13 @@ export function SubscribersView({
         )}
       </Card>
 
-      <PaymentModal invoice={paying} currency={currency} today={today} onClose={() => setPaying(null)} />
+      <PaymentModal
+        invoice={paying}
+        charges={payingCharges}
+        currency={currency}
+        today={today}
+        onClose={() => setPaying(null)}
+      />
       <AddCreditModal subscriber={crediting} currency={currency} today={today} onClose={() => setCrediting(null)} />
       <SubscriberForm open={creating} onClose={() => setCreating(false)} plans={activePlans} today={today} />
       <SubscriberForm open={!!editing} subscriber={editing} onClose={() => setEditing(null)} plans={plans} today={today} />

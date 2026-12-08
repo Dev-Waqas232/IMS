@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  capAllocations,
   cutoffInvoiceFilter,
   getInvoiceDisplayStatus,
   isPastCutoff,
@@ -136,5 +137,37 @@ describe("lastPaymentDate", () => {
 
   it("is null when nothing has been paid", () => {
     assert.equal(lastPaymentDate([]), null);
+  });
+});
+
+describe("capAllocations", () => {
+  const a = (charge: string, amount: number) => ({ charge, amount });
+
+  it("hands out exactly what was asked for when there is enough", () => {
+    const { capped, leftover } = capAllocations(1500, [a("r", 1000), a("w", 500)]);
+    assert.deepEqual(capped, [a("r", 1000), a("w", 500)]);
+    assert.equal(leftover, 0);
+  });
+
+  it("stops when the money runs out, in the order given", () => {
+    const { capped, leftover } = capAllocations(1200, [a("r", 1000), a("w", 500)]);
+    assert.deepEqual(capped, [a("r", 1000), a("w", 200)]);
+    assert.equal(leftover, 0);
+  });
+
+  it("leaves the remainder for credit", () => {
+    const { capped, leftover } = capAllocations(2000, [a("r", 1000)]);
+    assert.deepEqual(capped, [a("r", 1000)]);
+    assert.equal(leftover, 1000);
+  });
+
+  it("allocates nothing when there is no extra", () => {
+    assert.deepEqual(capAllocations(0, [a("r", 1000)]), { capped: [], leftover: 0 });
+  });
+
+  it("ignores junk amounts rather than inventing money", () => {
+    const { capped, leftover } = capAllocations(500, [a("r", -100), a("w", 300)]);
+    assert.deepEqual(capped, [a("w", 300)]);
+    assert.equal(leftover, 200);
   });
 });

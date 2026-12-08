@@ -4,7 +4,9 @@
  */
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
+import { Charge } from "@/models/Charge";
 import { Company } from "@/models/Company";
+import { Expense } from "@/models/Expense";
 import { Invoice } from "@/models/Invoice";
 import { Plan } from "@/models/Plan";
 import { Subscriber } from "@/models/Subscriber";
@@ -32,6 +34,8 @@ export async function resetDB() {
     Subscriber.deleteMany({}),
     Plan.deleteMany({}),
     Company.deleteMany({}),
+    Charge.deleteMany({}),
+    Expense.deleteMany({}),
   ]);
 }
 

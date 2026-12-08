@@ -2,10 +2,12 @@ import { requireAdmin } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import { toDateOnly } from "@/lib/dates";
 import { assertObjectId, handler, HttpError, ok, readJson } from "@/lib/http";
+import { capAllocations } from "@/lib/billing";
 import { paymentSchema } from "@/lib/validators";
 import { Invoice } from "@/models/Invoice";
 import { Subscriber } from "@/models/Subscriber";
 import { activateSubscriber, addCredit, settleStatus } from "@/server/billing";
+import { allocateToCharges } from "@/server/charges";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -33,11 +35,34 @@ export const POST = handler<Ctx>(async (req, { params }) => {
   invoice.status = settleStatus(invoice.amount, invoice.amountPaid);
   await invoice.save();
 
+  // Money beyond the invoice can be pointed at the customer's open charges
+  // (a router, an install job). Whatever is left over still becomes credit.
+  let toCharges = 0;
+  let chargesSettled = 0;
+  let spare = excess;
+  if (spare > 0 && data.allocations.length) {
+    const { capped } = capAllocations(spare, data.allocations);
+    const res = await allocateToCharges(invoice.subscriber, capped, {
+      date,
+      method: data.method,
+      reference: data.reference,
+      note: data.note || `Paid with ${invoice.number}`,
+      invoice: invoice._id,
+      adminId: admin.id,
+    });
+    toCharges = res.applied;
+    chargesSettled = res.settled.length;
+    // Allocations are capped per charge too, so anything they could not absorb
+    // falls through to credit rather than disappearing.
+    spare = excess - toCharges;
+  }
+
   let credit = 0;
   let settled = 0;
-  if (excess > 0) {
+  const excessToCredit = spare;
+  if (excessToCredit > 0) {
     const res = await addCredit(invoice.subscriber, {
-      amount: excess,
+      amount: excessToCredit,
       date,
       method: data.method,
       reference: data.reference,
@@ -68,6 +93,9 @@ export const POST = handler<Ctx>(async (req, { params }) => {
     applied,
     excess,
     credit,
+    toCharges,
+    chargesSettled,
+    excessToCredit,
     invoicesSettled: settled,
     reactivated,
     newPeriodStart: newPeriodStart ? newPeriodStart.toISOString() : null,

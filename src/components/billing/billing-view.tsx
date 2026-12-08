@@ -11,7 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { FilterBar, MonthFilter, Pagination, SearchBox, Tabs } from "@/components/ui/url-controls";
 import { api, apiError } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
-import type { InvoiceDTO, Paginated } from "@/types";
+import type { ChargeDTO, InvoiceDTO, Paginated } from "@/types";
 
 type Bucket = { amount: number; count: number };
 type Summary = { outstanding: Bucket; pending: Bucket; dueSoon: Bucket; overdue: Bucket; collectedThisMonth: Bucket };
@@ -23,6 +23,7 @@ export function BillingView({
   warningDays,
   today,
   tab,
+  chargesBySubscriber,
 }: {
   data: Paginated<InvoiceDTO>;
   summary: Summary;
@@ -30,6 +31,7 @@ export function BillingView({
   warningDays: number;
   today: string;
   tab: string;
+  chargesBySubscriber: Record<string, ChargeDTO[]>;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -103,7 +105,13 @@ export function BillingView({
           />
         ) : (
           <>
-            <InvoiceTable invoices={data.items} currency={currency} today={today} warningDays={warningDays} />
+            <InvoiceTable
+              invoices={data.items}
+              currency={currency}
+              today={today}
+              warningDays={warningDays}
+              chargesBySubscriber={chargesBySubscriber}
+            />
             <Pagination page={data.page} pages={data.pages} total={data.total} label="invoices" />
           </>
         )}

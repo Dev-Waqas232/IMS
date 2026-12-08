@@ -14,7 +14,7 @@ import { useToast } from "@/components/ui/toast";
 import { api, apiError } from "@/lib/api";
 import { formatDate, formatMoney, formatShortDate } from "@/lib/format";
 import { lastPaymentDate } from "@/lib/billing";
-import type { InvoiceDTO } from "@/types";
+import type { ChargeDTO, InvoiceDTO } from "@/types";
 
 /** Paid invoices have no due date worth showing — show when they were settled instead. */
 function DueCell({ invoice }: { invoice: InvoiceDTO }) {
@@ -37,12 +37,15 @@ export function InvoiceTable({
   today,
   warningDays,
   showSubscriber = true,
+  chargesBySubscriber = {},
 }: {
   invoices: InvoiceDTO[];
   currency: string;
   today: string;
   warningDays: number;
   showSubscriber?: boolean;
+  /** Open one-off charges per subscriber id, so extra money can be pointed at them. */
+  chargesBySubscriber?: Record<string, ChargeDTO[]>;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -157,7 +160,13 @@ export function InvoiceTable({
         </tbody>
       </Table>
 
-      <PaymentModal invoice={paying} currency={currency} today={today} onClose={() => setPaying(null)} />
+      <PaymentModal
+        invoice={paying}
+        charges={paying?.subscriber ? (chargesBySubscriber[paying.subscriber.id] ?? []) : []}
+        currency={currency}
+        today={today}
+        onClose={() => setPaying(null)}
+      />
       <InvoiceDetailModal invoice={viewing} currency={currency} today={today} warningDays={warningDays} onClose={() => setViewing(null)} />
       <ConfirmDialog
         open={!!voiding}

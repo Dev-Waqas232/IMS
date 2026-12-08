@@ -1,20 +1,6 @@
 "use client";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  ChevronsLeft,
-  CreditCard,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Package,
-  Receipt,
-  Settings,
-  Tags,
-  TrendingUp,
-  Users,
-  Wifi,
-  X,
-} from "lucide-react";
+import { ChevronsLeft, CreditCard, LayoutDashboard, LogOut, Menu, Package, Receipt, Settings, Tags, TrendingUp, Users, Wifi, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -28,6 +14,7 @@ const NAV = [
   { href: "/subscribers", label: "Subscribers", icon: Users },
   { href: "/plans", label: "Plans", icon: Package },
   { href: "/billing", label: "Billing", icon: CreditCard },
+  { href: "/charges", label: "Charges", icon: Wrench },
   { href: "/expenses", label: "Expenses", icon: Receipt },
   { href: "/categories", label: "Categories", icon: Tags },
   { href: "/revenue", label: "Revenue", icon: TrendingUp },

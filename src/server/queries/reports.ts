@@ -1,5 +1,6 @@
 import { connectDB } from "@/lib/db";
 import { addMonths, monthKey, startOfMonth, todayUTC } from "@/lib/dates";
+import { Charge } from "@/models/Charge";
 import { Expense } from "@/models/Expense";
 import { Invoice } from "@/models/Invoice";
 import { Subscriber } from "@/models/Subscriber";
@@ -12,7 +13,7 @@ export async function monthlySeries(months = 12): Promise<MonthPoint[]> {
   const start = addMonths(end, -months);
   const fmt = { $dateToString: { format: "%Y-%m", date: "$d", timezone: "UTC" } };
 
-  const [billed, collected, expenses] = await Promise.all([
+  const [billed, collected, expenses, charges] = await Promise.all([
     Invoice.aggregate<{ _id: string; total: number }>([
       { $match: { status: { $ne: "void" }, issueDate: { $gte: start, $lt: end } } },
       { $addFields: { d: "$issueDate" } },
@@ -30,19 +31,37 @@ export async function monthlySeries(months = 12): Promise<MonthPoint[]> {
       { $addFields: { d: "$date" } },
       { $group: { _id: fmt, total: { $sum: "$amount" } } },
     ]),
+    // Money collected on one-off customer charges, kept apart from subscription
+    // revenue so each can be read on its own.
+    Charge.aggregate<{ _id: string; total: number }>([
+      { $match: { "payments.date": { $gte: start, $lt: end } } },
+      { $unwind: "$payments" },
+      { $match: { "payments.date": { $gte: start, $lt: end } } },
+      { $addFields: { d: "$payments.date" } },
+      { $group: { _id: fmt, total: { $sum: "$payments.amount" } } },
+    ]),
   ]);
 
   const toMap = (rows: { _id: string; total: number }[]) => new Map(rows.map((r) => [r._id, r.total]));
   const b = toMap(billed);
   const c = toMap(collected);
   const e = toMap(expenses);
+  const ch = toMap(charges);
 
   const out: MonthPoint[] = [];
   for (let i = 0; i < months; i++) {
     const key = monthKey(addMonths(start, i));
     const collectedAmt = c.get(key) ?? 0;
     const exp = e.get(key) ?? 0;
-    out.push({ month: key, billed: b.get(key) ?? 0, collected: collectedAmt, expenses: exp, profit: collectedAmt - exp });
+    const chargeAmt = ch.get(key) ?? 0;
+    out.push({
+      month: key,
+      billed: b.get(key) ?? 0,
+      collected: collectedAmt,
+      expenses: exp,
+      charges: chargeAmt,
+      profit: collectedAmt + chargeAmt - exp,
+    });
   }
   return out;
 }

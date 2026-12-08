@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { BillingView } from "@/components/billing/billing-view";
 import { todayUTC } from "@/lib/dates";
 import { getCompanyDTO } from "@/server/queries/company";
+import { openChargesForMany } from "@/server/queries/charges";
 import { billingSummary, listInvoices } from "@/server/queries/invoices";
+import { Types } from "mongoose";
 
 export const metadata: Metadata = { title: "Billing" };
 
@@ -15,8 +17,14 @@ export default async function BillingPage({ searchParams }: { searchParams: SP }
     billingSummary(),
     getCompanyDTO(),
   ]);
+  // Open charges for whoever is on this page, so a payment screen can offer them.
+  const ids = [...new Set(data.items.map((i) => i.subscriber?.id).filter(Boolean) as string[])];
+  const chargeMap = await openChargesForMany(ids.map((id) => new Types.ObjectId(id)));
+  const chargesBySubscriber = Object.fromEntries(chargeMap);
+
   return (
     <BillingView
+      chargesBySubscriber={chargesBySubscriber}
       data={data}
       summary={summary}
       currency={company.currency}

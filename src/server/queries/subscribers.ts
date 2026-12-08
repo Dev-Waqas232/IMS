@@ -4,14 +4,21 @@ import { isObjectId } from "@/lib/http";
 import { OPEN_INVOICE_STATUSES } from "@/lib/billing";
 import { Invoice } from "@/models/Invoice";
 import { Subscriber, type SubscriberDoc } from "@/models/Subscriber";
-import type { CreditEntryDTO, InvoiceDTO, Paginated, SubscriberDTO } from "@/types";
+import type { ChargeDTO, CreditEntryDTO, InvoiceDTO, Paginated, SubscriberDTO } from "@/types";
+import { chargeBalancesFor, chargesForSubscriber, openChargesForMany } from "@/server/queries/charges";
 import { iso, toInvoiceDTO } from "@/server/queries/serialize";
 
 const PAGE_SIZE = 12;
 
 type LeanSub = SubscriberDoc & { _id: Types.ObjectId; createdAt?: Date };
 
-function toDTO(s: LeanSub, balance = 0, openInvoice: InvoiceDTO | null = null): SubscriberDTO {
+function toDTO(
+  s: LeanSub,
+  balance = 0,
+  openInvoice: InvoiceDTO | null = null,
+  chargeBalance = 0,
+  openCharges: ChargeDTO[] = [],
+): SubscriberDTO {
   const plan = s.plan as unknown as { _id: unknown; name: string; price: number } | null;
   return {
     id: String(s._id),
@@ -32,6 +39,8 @@ function toDTO(s: LeanSub, balance = 0, openInvoice: InvoiceDTO | null = null): 
     notes: s.notes ?? "",
     balance,
     credit: s.credit ?? 0,
+    chargeBalance,
+    openCharges,
     openInvoice,
     createdAt: iso(s.createdAt),
   };
@@ -90,9 +99,24 @@ export async function listSubscribers(params: {
     Subscriber.countDocuments(filter),
   ]);
   const ids = items.map((i) => i._id);
-  const [balances, openInvoices] = await Promise.all([balancesFor(ids), openInvoicesFor(ids)]);
+  const [balances, chargeBalances, openInvoices, openCharges] = await Promise.all([
+    balancesFor(ids),
+    chargeBalancesFor(ids),
+    openInvoicesFor(ids),
+    openChargesForMany(ids),
+  ]);
   return {
-    items: items.map((s) => toDTO(s, balances.get(String(s._id)) ?? 0, openInvoices.get(String(s._id)) ?? null)),
+    // Outstanding is everything the customer owes: subscription invoices plus
+    // any one-off charges still open.
+    items: items.map((s) =>
+      toDTO(
+        s,
+        (balances.get(String(s._id)) ?? 0) + (chargeBalances.get(String(s._id)) ?? 0),
+        openInvoices.get(String(s._id)) ?? null,
+        chargeBalances.get(String(s._id)) ?? 0,
+        openCharges.get(String(s._id)) ?? [],
+      ),
+    ),
     total,
     page,
     pageSize: PAGE_SIZE,
@@ -104,7 +128,8 @@ export async function getSubscriber(id: string): Promise<{
   subscriber: SubscriberDTO;
   invoices: InvoiceDTO[];
   creditEntries: CreditEntryDTO[];
-  totals: { billed: number; paid: number; balance: number };
+  charges: ChargeDTO[];
+  totals: { billed: number; paid: number; balance: number; charges: number };
 } | null> {
   if (!isObjectId(id)) return null;
   await connectDB();
@@ -113,10 +138,13 @@ export async function getSubscriber(id: string): Promise<{
   const invoices = await Invoice.find({ subscriber: sub._id }).sort({ periodStart: -1 }).lean();
   const dtos = invoices.map((i) => toInvoiceDTO(i));
   const live = dtos.filter((i) => i.status !== "void");
+  const charges = await chargesForSubscriber(sub._id);
+  const chargeBalance = charges.reduce((a, c) => a + c.balance, 0);
   const totals = {
     billed: live.reduce((a, i) => a + i.amount, 0),
     paid: live.reduce((a, i) => a + i.amountPaid, 0),
-    balance: live.reduce((a, i) => a + i.balance, 0),
+    balance: live.reduce((a, i) => a + i.balance, 0) + chargeBalance,
+    charges: chargeBalance,
   };
   const creditEntries: CreditEntryDTO[] = [...(sub.creditEntries ?? [])]
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
@@ -131,7 +159,19 @@ export async function getSubscriber(id: string): Promise<{
       invoiceNumber: e.invoiceNumber ?? "",
     }));
 
-  return { subscriber: toDTO(sub, totals.balance), invoices: dtos, creditEntries, totals };
+  return {
+    subscriber: toDTO(
+      sub,
+      totals.balance,
+      null,
+      chargeBalance,
+      charges.filter((c) => c.balance > 0),
+    ),
+    invoices: dtos,
+    creditEntries,
+    charges,
+    totals,
+  };
 }
 
 export async function subscriberCounts() {

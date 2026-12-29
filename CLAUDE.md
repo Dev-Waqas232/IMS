@@ -12,8 +12,10 @@ ISP management system (single company, admin-only). Full plan and business rules
   which downloads a mongod binary on first run). **Never point tests at a real database.**
   Backend and billing logic changes come with tests.
 - `pnpm seed` — create company + first admin from `SEED_*` env vars (`pnpm seed --demo` adds sample data)
-- `pnpm clear-data --confirm` — delete all plans, subscribers, invoices and expenses and reset the
-  invoice counter; admins and the company settings document (categories included) are kept
+- `pnpm clear-data --confirm` — delete all plans, subscribers, invoices, charges and expenses and
+  reset the invoice counter; admins and the company settings document (categories included) are
+  kept. `--only subscribers,invoices,charges` narrows the wipe; `--keep-counter` leaves invoice
+  numbering where it is
 - `pnpm fix-due-dates --confirm` — one-off backfill: resets `dueDate` to `issueDate` on invoices
   written before the grace period was removed (already run; idempotent)
 - `pnpm reset-password <email> <newPassword>` — CLI password reset
